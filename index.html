@@ -3734,9 +3734,64 @@ function renderInteligencia(datos) {
               Gestionar verificación
             </button>` : ''}
         ${botonesDerivacion}
+        <div style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="abrirReevaluacion('${d.ID_Dato}')">⚖️ Cambiar valoración</button>
+          ${d.Reevaluado === 'Sí' ? '<span class="dato-derivado" style="margin-left:6px">valoración modificada</span>' : ''}</div>
       </div>
     </div>`;
   }).join('');
+}
+
+function abrirReevaluacion(idDato) {
+  const d = (APP._datosJ2 || []).find(x => x.ID_Dato === idDato);
+  if (!d) { toast('No se encuentra el dato', 'err'); return; }
+  const fuenteOps = ['A','B','C','D','E','F'].map(l =>
+    `<button class="alm-cell ${['conf','conf','prob','dudoso','improbable','nc'][['A','B','C','D','E','F'].indexOf(l)]}"
+      id="almF-${l}" title="${ALM_FUENTE_LABELS[l]}" onclick="selAlm('fuente','${l}')">${l}</button>`).join('');
+  const datoOps = ['1','2','3','4','5','6'].map(n =>
+    `<button class="alm-cell ${['conf','prob','dudoso','dudoso','improbable','nc'][parseInt(n)-1]}"
+      id="almD-${n}" title="${ALM_DATO_LABELS[n]}" onclick="selAlm('dato','${n}')">${n}</button>`).join('');
+  abrirModal('Cambiar valoración del dato', `
+    <div class="info-box" style="margin-bottom:10px;font-size:14px">${esc(tc(d.Contenido, 160))}
+      <div style="margin-top:4px">Valoración actual: <strong>${esc(d.Cal_Combinada || (d.Cal_Fuente + d.Cal_Dato))}</strong></div></div>
+    <div class="fgr">
+      <div class="fg full"><label>Fuente / Origen</label>
+        <input id="rv-fuente" type="text" value="${esc(d.Fuente_Descripcion||'')}" placeholder="Ej: Juan Pérez, técnico de la Delegación del Gobierno"></div>
+      <div class="fg full"><label>Fiabilidad de la fuente (A → F)</label>
+        <div class="alm-grid" style="grid-template-columns:repeat(6,1fr)">${fuenteOps}</div>
+        <div id="alm-f-desc" style="font-size:13px;color:var(--muted);margin-top:3px"></div></div>
+      <div class="fg full"><label>Credibilidad del dato (1 → 6)</label>
+        <div class="alm-grid" style="grid-template-columns:repeat(6,1fr)">${datoOps}</div>
+        <div id="alm-d-desc" style="font-size:13px;color:var(--muted);margin-top:3px"></div></div>
+      <div class="fg full"><label>Motivo del cambio * <span style="font-weight:400;color:var(--muted)">(quedará registrado con tu nombre y la hora)</span></label>
+        <textarea id="rv-motivo" rows="3" placeholder="Ej: Se ha identificado a la persona y se confirma que es personal del 112."></textarea></div>
+      ${d.Derivado_A ? `<div class="warn-box" style="margin:0"><span>Este dato ya se envió a <strong>${esc(d.Derivado_A)}</strong>. La copia enviada conserva la valoración anterior; habría que actualizarla allí a mano.</span></div>` : ''}
+      <div class="fg full"><label>Cambios anteriores de este dato</label>
+        <div id="rv-hist" style="font-size:14px;color:var(--muted)">Cargando...</div></div>
+    </div>
+  `, 'Guardar cambio', 'btn-p', () => {
+    const motivo = document.getElementById('rv-motivo').value.trim();
+    if (motivo.length < 5) { toast('Indica el motivo del cambio', 'err'); return; }
+    gas('reevaluarDato', {
+      id_dato: idDato, operador: APP.operador, motivo,
+      fuente: document.getElementById('rv-fuente').value.trim(),
+      cal_fuente: _almFuente, cal_dato: _almDato
+    }, res => {
+      toast('Valoración actualizada: ' + res.cal, 'ok');
+      cerrarModales();
+      cargarInteligencia();
+    });
+  });
+  _almFuente = d.Cal_Fuente || 'F'; _almDato = String(d.Cal_Dato || '6');
+  selAlm('fuente', _almFuente); selAlm('dato', _almDato);
+  gas('getTrazaDato', idDato, res => {
+    const el = document.getElementById('rv-hist'); if (!el) return;
+    const t = res.data || [];
+    el.innerHTML = t.length ? [...t].reverse().map(x => `<div class="traza-row">
+      <span class="mono" style="font-size:14px">${esc(x.Timestamp||'')}</span>
+      <span>${esc(x.Valor_Anterior||'')} → <strong>${esc(x.Valor_Nuevo||'')}</strong></span>
+      <span>${esc(x.Operador||'')}${x.Motivo ? ' · ' + esc(String(x.Motivo).replace(/\s*\[DAT-[^\]]*\]$/, '')) : ''}</span>
+    </div>`).join('') : 'Sin cambios anteriores.';
+  }, () => { const el = document.getElementById('rv-hist'); if (el) el.textContent = 'No se pudo cargar el historial.'; });
 }
 
 function abrirModalNuevoDato() {
@@ -3934,6 +3989,7 @@ function renderFuentesDir(fuentes) {
         <span style="font-weight:700;font-size:15px;flex:1">${esc(f.Organismo)}</span>
         <span class="bx bx-m">${esc(f.Categoria)}</span>
         <span style="font-size:13px;color:var(--muted)">${esc(f.Ambito==='Internacional' ? ('Internacional' + (f.Pais ? ' · ' + f.Pais : '')) : (f.CCAA||f.Ambito||'Nacional'))}</span>
+        <button class="btn btn-gh btn-sm" onclick="editarFuenteDir('${f.ID_Fuente}')">✏️ Editar</button>
         ${APP.incActivo ? `<button class="fuente-vincular ${vinculada?'fuente-vinculada':'fuente-no-vinculada'}"
           onclick="toggleVincularFuente('${f.ID_Fuente}',${vinculada})">
           ${vinculada ? '✓ Vinculada' : '+ Vincular'}
@@ -3988,8 +4044,15 @@ function copiarHandle(texto) {
   navigator.clipboard.writeText(texto).then(() => toast('Copiado: ' + texto, 'ok'));
 }
 
-function abrirModalNuevaFuente() {
-  abrirModal('Añadir fuente oficial', `
+function editarFuenteDir(id) {
+  const f = _todasFuentes.find(x => x.ID_Fuente === id);
+  if (!f) { toast('No se encuentra la fuente', 'err'); return; }
+  abrirModalNuevaFuente(f);
+}
+
+function abrirModalNuevaFuente(fe) {
+  const edit = !!(fe && fe.ID_Fuente);
+  abrirModal(edit ? 'Editar fuente oficial' : 'Añadir fuente oficial', `
     <div class="fgr">
       <div class="fg full"><label>Organismo *</label>
         <input id="nf-org" type="text" placeholder="Ej: 112 País Vasco — SOS Deiak"></div>
@@ -4017,10 +4080,11 @@ function abrirModalNuevaFuente() {
       <div class="fg full"><label>Notas</label>
         <input id="nf-notas" type="text" placeholder="Información adicional útil..."></div>
     </div>
-  `, 'Añadir fuente', 'btn-p', () => {
+  `, edit ? 'Guardar cambios' : 'Añadir fuente', 'btn-p', () => {
     const org = document.getElementById('nf-org').value.trim();
     if (!org) { toast('El nombre del organismo es obligatorio', 'err'); return; }
-    gas('crearFuente', {
+    gas(edit ? 'editarFuente' : 'crearFuente', {
+      id_fuente:      edit ? fe.ID_Fuente : undefined,
       organismo:      org,
       ambito:         document.getElementById('nf-amb').value,
       ccaa:           document.getElementById('nf-ccaa').value,
@@ -4032,12 +4096,19 @@ function abrirModalNuevaFuente() {
       web_oficial:    document.getElementById('nf-web').value,
       notas:          document.getElementById('nf-notas').value
     }, () => {
-      toast('Fuente añadida al directorio', 'ok');
+      toast(edit ? 'Fuente actualizada' : 'Fuente añadida al directorio', 'ok');
       cerrarModales();
       _todasFuentes = []; // forzar recarga
       cambiarTabFuentes('dir');
     });
   });
+  if (edit) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    set('nf-org', fe.Organismo); set('nf-amb', fe.Ambito || 'Nacional'); set('nf-ccaa', fe.CCAA);
+    set('nf-pais', fe.Pais); set('nf-cat', fe.Categoria || 'General'); set('nf-x', fe.X_Handle);
+    set('nf-bs', fe.Bluesky_Handle); set('nf-wa', fe.WhatsApp_Canal); set('nf-web', fe.Web_Oficial);
+    set('nf-notas', fe.Notas);
+  }
 }
 
 // ═══ v3: IMPORTAR FUENTES DESDE CSV ══════════════════════════
