@@ -1111,11 +1111,11 @@ input[type=range]{flex:1;accent-color:var(--primary)}
           <option>Emergencias</option><option>Meteorología</option><option>Tráfico</option>
           <option>Nuclear</option><option>Sanitario</option><option>Seguridad</option>
           <option>Incendios</option><option>Rescate marítimo</option><option>Medio ambiente</option>
-          <option>Humanitario</option><option>Geología</option><option>General</option>
+          <option>Humanitario</option><option>Geología</option><option>Gobierno</option><option>General</option>
         </select>
         <select id="fte-ccaa" onchange="filtrarFuentes()">
-          <option value="">Todas las CCAA</option>
-          <option>Nacional</option><option>Andalucía</option><option>Aragón</option>
+          <option value="">Todos los ámbitos / CCAA</option>
+          <option>Internacional</option><option>Nacional</option><option>Andalucía</option><option>Aragón</option>
           <option>Asturias</option><option>Baleares</option><option>Canarias</option>
           <option>Cantabria</option><option>Castilla-La Mancha</option><option>Castilla y León</option>
           <option>Cataluña</option><option>Extremadura</option><option>Galicia</option>
@@ -1738,7 +1738,8 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbxPLn3hETppfNlOsHWucnSx
 const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
-  importarLecciones: 240000, generarVectoresMonitor: 90000
+  importarLecciones: 240000, generarVectoresMonitor: 90000,
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -2867,7 +2868,93 @@ function _ul(items) {
   return items.length ? '<ul class="hx-ul">' + items.map(i => `<li>${esc(i)}</li>`).join('') + '</ul>' : '';
 }
 
+function _htmlQueHacer(hip, i) {
+  const acc = Array.isArray(hip.acciones) ? hip.acciones.filter(a => a && a.accion) : [];
+  if (!acc.length && !hip.recomendacion_argos) return '';
+  const btn = j => `<button class="btn btn-gh btn-sm" style="margin-top:6px" onclick="abrirPromptAccion(${i},${j})">✍️ Preparar prompt con IA</button>`;
+  const cuerpo = acc.length
+    ? acc.map((a, j) => `<div style="margin-bottom:10px">
+        <div><strong>${esc(a.accion)}</strong></div>
+        ${a.motivo ? `<div style="font-size:14px;color:var(--muted);margin-top:2px">${esc(a.motivo)}</div>` : ''}
+        ${btn(j)}
+      </div>`).join('')
+    : `<div>${esc(hip.recomendacion_argos)}</div>${btn(-1)}`;
+  return `<div class="hx-sec hx-rec"><div class="hx-lab" style="color:#065F46">Qué hacer</div>${cuerpo}</div>`;
+}
+
+let _accionCtx = null;
+
+function abrirPromptAccion(i, j) {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  const hip = ((APP._hipData || {}).hipotesis || [])[i];
+  if (!hip) { toast('No se encuentra la hipótesis. Vuelve a generar el análisis.', 'err'); return; }
+  const a = j >= 0 ? (hip.acciones || [])[j] : { accion: hip.recomendacion_argos, motivo: '' };
+  if (!a || !a.accion) { toast('Acción no disponible', 'err'); return; }
+  _accionCtx = { accion: a.accion, motivo: a.motivo || '' };
+  aiThinking('Redactando el prompt de la acción...');
+  gas('generarPromptAccion', {
+    id_incidente: APP.incActivo.id,
+    accion: a.accion, motivo: a.motivo || '',
+    hipotesis: { categoria: hip.categoria, titulo: hip.titulo, descripcion: hip.descripcion,
+                 puntos_clave: hip.puntos_clave || [], indicadores: hip.indicadores || [] }
+  }, res => {
+    aiDone();
+    mostrarPromptAccion(res.prompt || '');
+  });
+}
+
+function mostrarPromptAccion(texto) {
+  abrirModal('Prompt de la acción', `
+    <div class="info-box" style="margin-bottom:10px"><strong>${esc(_accionCtx.accion)}</strong>
+      ${_accionCtx.motivo ? `<div style="font-size:14px;margin-top:3px">${esc(_accionCtx.motivo)}</div>` : ''}</div>
+    <div class="fg full"><label>Prompt (puedes editarlo antes de usarlo)</label>
+      <textarea id="pa-texto" rows="16" style="font-size:14px;line-height:1.5">${esc(texto)}</textarea></div>
+    <div class="fx g8 fw" style="margin-top:10px">
+      <button class="btn btn-gh btn-sm" onclick="copiarTextoPA('pa-texto')">Copiar prompt</button>
+    </div>
+  `, 'Ejecutar en ARGOS', 'btn-p', () => {
+    const p = document.getElementById('pa-texto').value.trim();
+    if (!p) { toast('El prompt está vacío', 'err'); return; }
+    cerrarModales();
+    aiThinking('Ejecutando el prompt...');
+    gas('ejecutarPromptAccion', { prompt: p }, res => {
+      aiDone();
+      mostrarResultadoAccion(res.texto || '');
+    });
+  });
+}
+
+function mostrarResultadoAccion(texto) {
+  abrirModal('Resultado de la acción', `
+    <div class="info-box" style="margin-bottom:10px"><strong>${esc(_accionCtx.accion)}</strong>
+      <div style="font-size:14px;margin-top:3px">Revisa y ajusta el texto antes de publicarlo.</div></div>
+    <div class="fg full"><label>Texto generado</label>
+      <textarea id="pa-resultado" rows="16" style="font-size:14px;line-height:1.5">${esc(texto)}</textarea></div>
+    <div class="fx g8 fw" style="margin-top:10px">
+      <button class="btn btn-gh btn-sm" onclick="copiarTextoPA('pa-resultado')">Copiar texto</button>
+    </div>
+  `, 'Enviar a Comunicación', 'btn-g', () => {
+    const t = document.getElementById('pa-resultado').value.trim();
+    if (!t) { toast('No hay texto que enviar', 'err'); return; }
+    gas('crearActualizacion', {
+      id_incidente: APP.incActivo.id, hechos: t,
+      objetivo: _accionCtx.accion, operador: APP.operador
+    }, () => {
+      toast('Texto enviado a Comunicación como borrador', 'ok');
+      cerrarModales();
+      irA('actualizaciones');
+    });
+  });
+}
+
+function copiarTextoPA(id) {
+  const t = document.getElementById(id).value;
+  navigator.clipboard.writeText(t).then(() => toast('Copiado al portapapeles', 'ok'),
+    () => { document.getElementById(id).select(); toast('Selecciona y copia con Ctrl+C', 'err'); });
+}
+
 function renderHipotesis(data) {
+  APP._hipData = data;
   const hips = data.hipotesis || [];
   if (!hips.length) {
     document.getElementById('hip-resultado').innerHTML = '<div class="empty"><div class="ei">🔮</div><div class="em">No hay hipótesis generadas todavía.</div></div>';
@@ -2904,7 +2991,7 @@ function renderHipotesis(data) {
           <div>${esc(prec.descripcion)}</div>
           ${prec.lugar_fecha ? `<div style="font-size:14px;color:var(--muted);margin-top:4px">${esc(prec.lugar_fecha)}${prec.fuente ? ' · ' + esc(prec.fuente) : ''}</div>` : ''}
         </div>` : ''}
-        ${hip.recomendacion_argos ? `<div class="hx-sec hx-rec"><div class="hx-lab" style="color:#065F46">Qué hacer</div>${esc(hip.recomendacion_argos)}</div>` : ''}
+        ${_htmlQueHacer(hip, i)}
       </div>
     </details>`;
   }).join('');
@@ -3641,6 +3728,7 @@ function renderInteligencia(datos) {
           ${esc(ALM_FUENTE_LABELS[d.Cal_Fuente]||'')} / ${esc(ALM_DATO_LABELS[d.Cal_Dato]||'')}
           · ${esc(d.Operador||'—')} · ${esc(d.Timestamp||'—')}
         </div>
+        ${d.Verificacion_Nota ? `<div style="font-size:14px;margin-bottom:8px;padding:8px 10px;background:var(--surface2,rgba(127,127,127,.10));border-radius:6px;white-space:pre-wrap"><strong>Nota de verificación:</strong> ${esc(d.Verificacion_Nota)}</div>` : ''}
         ${d.Verificacion_Estado !== 'Verificado' && d.Verificacion_Estado !== 'Imposible' && !esA1
           ? `<button class="btn btn-gh btn-sm" onclick="abrirVerificacion('${d.ID_Dato}','${esc(d.Verificacion_Estado||'Detenido')}','${esc(d.Verificacion_Donde||'')}','${esc(d.Verificacion_Quien||'')}','${esc(d.Verificacion_Resultado||'')}')">
               Gestionar verificación
@@ -3721,6 +3809,8 @@ function selAlm(tipo, val) {
 }
 
 function abrirVerificacion(idDato, estadoActual, donde, quien, resultado) {
+  const _d = (APP._datosJ2 || []).find(x => x.ID_Dato === idDato) || {};
+  const nota = _d.Verificacion_Nota || '';
   abrirModal('Gestionar verificación', `
     <div class="fgr">
       <div class="fg full"><label>Estado de la verificación</label>
@@ -3737,6 +3827,8 @@ function abrirVerificacion(idDato, estadoActual, donde, quien, resultado) {
           ${['Pendiente','Correcto','Falso'].map(r =>
             `<option${r===resultado?' selected':''}>${r}</option>`).join('')}
         </select></div>
+      <div class="fg full"><label>Nota sobre la verificación <span style="font-weight:400;color:var(--muted)">(opcional)</span></label>
+        <textarea id="vf-nota" rows="4" maxlength="2000" placeholder="Cómo se ha llevado a cabo la verificación y qué ha ocurrido. Ej: Llamada al 112 a las 10:15; confirman el incendio pero no heridos.">${esc(nota||'')}</textarea></div>
     </div>
   `, 'Guardar verificación', 'btn-p', () => {
     gas('actualizarVerificacion', {
@@ -3744,7 +3836,8 @@ function abrirVerificacion(idDato, estadoActual, donde, quien, resultado) {
       estado:     document.getElementById('vf-estado').value,
       donde:      document.getElementById('vf-donde').value,
       quien:      document.getElementById('vf-quien').value,
-      resultado:  document.getElementById('vf-resultado').value
+      resultado:  document.getElementById('vf-resultado').value,
+      nota:       document.getElementById('vf-nota').value.trim()
     }, () => { toast('Verificación actualizada', 'ok'); cerrarModales(); cargarInteligencia(); });
   });
 }
@@ -3840,7 +3933,7 @@ function renderFuentesDir(fuentes) {
       <div class="fx ai g8 fw" style="margin-bottom:4px">
         <span style="font-weight:700;font-size:15px;flex:1">${esc(f.Organismo)}</span>
         <span class="bx bx-m">${esc(f.Categoria)}</span>
-        <span style="font-size:13px;color:var(--muted)">${esc(f.CCAA||f.Ambito||'Nacional')}</span>
+        <span style="font-size:13px;color:var(--muted)">${esc(f.Ambito==='Internacional' ? ('Internacional' + (f.Pais ? ' · ' + f.Pais : '')) : (f.CCAA||f.Ambito||'Nacional'))}</span>
         ${APP.incActivo ? `<button class="fuente-vincular ${vinculada?'fuente-vinculada':'fuente-no-vinculada'}"
           onclick="toggleVincularFuente('${f.ID_Fuente}',${vinculada})">
           ${vinculada ? '✓ Vinculada' : '+ Vincular'}
@@ -3901,15 +3994,17 @@ function abrirModalNuevaFuente() {
       <div class="fg full"><label>Organismo *</label>
         <input id="nf-org" type="text" placeholder="Ej: 112 País Vasco — SOS Deiak"></div>
       <div class="fg"><label>Ámbito</label>
-        <select id="nf-amb"><option>Nacional</option><option>Autonómico</option><option>Provincial</option><option>Local</option></select></div>
+        <select id="nf-amb"><option>Internacional</option><option selected>Nacional</option><option>Autonómico</option><option>Provincial</option><option>Local</option></select></div>
       <div class="fg"><label>Comunidad Autónoma</label>
         <input id="nf-ccaa" type="text" placeholder="País Vasco"></div>
+      <div class="fg"><label>País <span style="font-weight:400;color:var(--muted)">(fuentes internacionales)</span></label>
+        <input id="nf-pais" type="text" placeholder="Ej: Portugal, Francia, Marruecos"></div>
       <div class="fg full"><label>Categoría</label>
         <select id="nf-cat">
           <option>Emergencias</option><option>Meteorología</option><option>Tráfico</option>
           <option>Nuclear</option><option>Sanitario</option><option>Seguridad</option>
           <option>Incendios</option><option>Rescate marítimo</option>
-          <option>Medio ambiente</option><option>Humanitario</option><option>Geología</option><option>General</option>
+          <option>Medio ambiente</option><option>Humanitario</option><option>Geología</option><option>Gobierno</option><option>General</option>
         </select></div>
       <div class="fg full"><label>Perfil en X (Twitter)</label>
         <input id="nf-x" type="text" placeholder="@SOS_deiak"></div>
@@ -3929,6 +4024,7 @@ function abrirModalNuevaFuente() {
       organismo:      org,
       ambito:         document.getElementById('nf-amb').value,
       ccaa:           document.getElementById('nf-ccaa').value,
+      pais:           document.getElementById('nf-pais').value.trim(),
       categoria:      document.getElementById('nf-cat').value,
       x_handle:       document.getElementById('nf-x').value,
       bluesky_handle: document.getElementById('nf-bs').value,
@@ -3962,7 +4058,8 @@ function importarFuentesCSV(input) {
       organismo: cabecera.indexOf('organismo'),
       ambito:    cabecera.indexOf('ambito'),
       ccaa:      cabecera.indexOf('ccaa'),
-      categoria: cabecera.indexOf('categoria'),
+      categoria: cabecera.findIndex(h=>h==='categoria'||h==='categoría'),
+      pais:      cabecera.findIndex(h=>h==='pais'||h==='país'),
       x_handle:       cabecera.findIndex(h=>h==='x_handle'||h==='x handle'||h==='twitter'),
       bluesky_handle: cabecera.findIndex(h=>h==='bluesky_handle'||h==='bluesky handle'||h==='bluesky'),
       whatsapp_canal: cabecera.findIndex(h=>h==='whatsapp_canal'||h==='whatsapp canal'||h==='whatsapp'),
@@ -3989,7 +4086,7 @@ function importarFuentesCSV(input) {
     const v = (f, k) => (idx[k]>=0 && f[idx[k]]) ? f[idx[k]].replace(/^"|"$/g,'') : '';
     const lote = filas.map(f => ({
       organismo: v(f,'organismo'), ambito: v(f,'ambito') || 'Nacional',
-      ccaa: v(f,'ccaa'), categoria: v(f,'categoria') || 'General',
+      ccaa: v(f,'ccaa'), pais: v(f,'pais'), categoria: v(f,'categoria') || 'General',
       x_handle: v(f,'x_handle'), bluesky_handle: v(f,'bluesky_handle'),
       whatsapp_canal: v(f,'whatsapp_canal'), web_oficial: v(f,'web_oficial'),
       notas: v(f,'notas')
