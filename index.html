@@ -3707,12 +3707,13 @@ function renderInteligencia(datos) {
     const derivadoBadge = d.Derivado_A
       ? `<span class="dato-derivado">→ ${esc(d.Derivado_A)}</span>` : '';
 
-    const botonesDerivacion = (!d.Derivado_A && d.Verificacion_Estado === 'Verificado')
+    const yaCom = String(d.Derivado_A || '').indexOf('Comunicación') !== -1;
+    const yaNar = String(d.Derivado_A || '').indexOf('Narrativa') !== -1;
+    const puedeCom = !yaCom && d.Verificacion_Estado === 'Verificado' && d.Verificacion_Resultado === 'Correcto';
+    const botonesDerivacion = (puedeCom || !yaNar)
       ? `<div class="fx g8 fw" style="margin-top:8px">
-          ${d.Verificacion_Resultado === 'Correcto'
-            ? `<button class="btn btn-g btn-sm" onclick="derivarDatoA('com','${d.ID_Dato}')">→ Enviar a Comunicación</button>` : ''}
-          ${d.Verificacion_Resultado === 'Falso' || !d.Verificacion_Resultado || d.Verificacion_Resultado === 'Pendiente'
-            ? `<button class="btn btn-r btn-sm" onclick="derivarDatoA('nar','${d.ID_Dato}')">→ Enviar a Narrativas</button>` : ''}
+          ${puedeCom ? `<button class="btn btn-g btn-sm" onclick="derivarDatoA('com','${d.ID_Dato}')">→ Enviar a Comunicación</button>` : ''}
+          ${!yaNar ? `<button class="btn btn-r btn-sm" onclick="derivarDatoA('nar','${d.ID_Dato}')">→ Enviar a Narrativas</button>` : ''}
         </div>` : '';
 
     return `<div class="dato-card">
@@ -3734,11 +3735,49 @@ function renderInteligencia(datos) {
               Gestionar verificación
             </button>` : ''}
         ${botonesDerivacion}
-        <div style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="abrirReevaluacion('${d.ID_Dato}')">⚖️ Cambiar valoración</button>
+        <div style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="verDato('${d.ID_Dato}')">👁 Ver detalle</button>
+          <button class="btn btn-gh btn-sm" onclick="abrirReevaluacion('${d.ID_Dato}')">⚖️ Cambiar valoración</button>
           ${d.Reevaluado === 'Sí' ? '<span class="dato-derivado" style="margin-left:6px">valoración modificada</span>' : ''}</div>
       </div>
     </div>`;
   }).join('');
+}
+
+function verDato(idDato) {
+  const d = (APP._datosJ2 || []).find(x => x.ID_Dato === idDato);
+  if (!d) { toast('No se encuentra el dato', 'err'); return; }
+  const cal = d.Cal_Combinada || ((d.Cal_Fuente || '') + (d.Cal_Dato || ''));
+  const fila = (k, v) => `<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border)">
+    <div style="min-width:150px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">${k}</div>
+    <div style="flex:1;white-space:pre-wrap">${v}</div></div>`;
+  abrirModal('Detalle del dato', `
+    <div class="fx ai g8" style="margin-bottom:10px">
+      <div class="alm-badge alm-${d.Cal_Fuente||'F'}">${esc(cal)}</div>
+      <span class="verif-estado ${{'Detenido':'ve-detenido','En proceso':'ve-proceso','Verificado':'ve-verificado','Imposible':'ve-imposible'}[d.Verificacion_Estado]||'ve-detenido'}">${esc(d.Verificacion_Estado||'Detenido')}</span>
+      ${d.Reevaluado === 'Sí' ? '<span class="dato-derivado">valoración modificada</span>' : ''}
+    </div>
+    <div class="draft-box" style="min-height:60px;margin-bottom:10px">${esc(d.Contenido||'')}</div>
+    ${fila('Fuente', esc(d.Fuente_Descripcion||'—'))}
+    ${fila('Fiabilidad de la fuente', esc((d.Cal_Fuente||'—') + ' — ' + (ALM_FUENTE_LABELS[d.Cal_Fuente]||'')))}
+    ${fila('Credibilidad del dato', esc((d.Cal_Dato||'—') + ' — ' + (ALM_DATO_LABELS[d.Cal_Dato]||'')))}
+    ${fila('Registrado por', esc((d.Operador||'—') + ' · ' + (d.Timestamp||'—')))}
+    ${fila('Verificación', esc(d.Verificacion_Estado||'Detenido') + (d.Verificacion_Resultado ? ' · resultado: ' + esc(d.Verificacion_Resultado) : ''))}
+    ${fila('Dónde se preguntó', esc(d.Verificacion_Donde||'—'))}
+    ${fila('Quién verificó', esc(d.Verificacion_Quien||'—'))}
+    ${fila('Nota de verificación', esc(d.Verificacion_Nota||'—'))}
+    ${fila('Enviado a', esc(d.Derivado_A||'No se ha enviado a ningún módulo'))}
+    <div style="margin-top:12px"><div style="font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Cambios de valoración</div>
+      <div id="vd-hist" style="font-size:14px;color:var(--muted)">Cargando...</div></div>
+  `, 'Cambiar valoración', 'btn-p', () => { cerrarModales(); abrirReevaluacion(idDato); });
+  gas('getTrazaDato', idDato, res => {
+    const el = document.getElementById('vd-hist'); if (!el) return;
+    const t = res.data || [];
+    el.innerHTML = t.length ? [...t].reverse().map(x => `<div class="traza-row">
+      <span class="mono" style="font-size:14px">${esc(x.Timestamp||'')}</span>
+      <span>${esc(x.Valor_Anterior||'')} → <strong>${esc(x.Valor_Nuevo||'')}</strong></span>
+      <span>${esc(x.Operador||'')}${x.Motivo ? ' · ' + esc(String(x.Motivo).replace(/\s*\[DAT-[^\]]*\]$/, '')) : ''}</span>
+    </div>`).join('') : 'Sin cambios: se mantiene la valoración original.';
+  }, () => { const el = document.getElementById('vd-hist'); if (el) el.textContent = 'No se pudo cargar el historial.'; });
 }
 
 function abrirReevaluacion(idDato) {
