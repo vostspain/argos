@@ -2087,8 +2087,12 @@ function verEditarInc(o) {
           <input id="ei-lon" type="text" value="${esc(o.Longitud||'')}" placeholder="Longitud" style="flex:1;font-family:var(--mono);font-size:14px" ${cerrado?'disabled':''}>
         </div>
       </div>
-      <div class="fg full"><label>Situación actual</label>
-        <textarea id="ei-sit" rows="3" ${cerrado?'disabled':''}>${esc(o.Situacion||'')}</textarea></div>
+      <div class="fg full"><label>Situación vigente</label>
+        <textarea id="ei-sit" rows="3" disabled style="opacity:.85">${esc(o.Situacion||'')}</textarea>
+        ${!cerrado?'<div style="font-size:12px;color:var(--muted);margin-top:3px">Para cambiarla, registra una actualización más abajo: así queda guardado quién, cuándo y por qué.</div>':''}</div>
+      ${!cerrado?`<div class="fg full"><label>Registrar actualización de la situación</label>
+        <textarea id="ei-act" rows="4" placeholder="Qué ha cambiado desde la última actualización: hechos nuevos, evolución, medios, afectación…"></textarea>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">Esta información pasa a ser la situación vigente. La IA la usará como dato más reciente en hipótesis, borradores y notas de prensa.</div></div>`:''}
       <div class="fg full">
         <label>Hashtags del incidente</label>
         <input id="ei-hashtags" type="text" value="${esc(o.Hashtags||'')}"
@@ -2101,6 +2105,8 @@ function verEditarInc(o) {
       <input id="ei-motivo" type="text" placeholder="Obligatorio si cambias la gravedad o el estado"></div>`:''}
     <div style="margin-top:14px"><div class="hx-lab">Historial de cambios de nivel y estado</div>
       <div id="ei-traza" style="font-size:15px;color:var(--muted)">Cargando…</div></div>
+    <div style="margin-top:14px"><div class="hx-lab">Actualizaciones de la situación</div>
+      <div id="ei-partes" style="font-size:15px;color:var(--muted)">Cargando…</div></div>
     ${cerrado?'<div class="info-box" style="margin-top:8px">Este incidente está cerrado. Los datos son de solo lectura.</div>':''}
   `, cerrado ? 'Cerrar' : 'Guardar cambios', cerrado ? 'btn-gh' : 'btn-p', () => {
     if (cerrado) { cerrarModales(); return; }
@@ -2110,9 +2116,10 @@ function verEditarInc(o) {
     const cambiaNivelEst = (document.getElementById('ei-grav').value !== (o.Gravedad || '')) ||
                            (document.getElementById('ei-est').value  !== (o.Estado   || ''));
     if (cambiaNivelEst && !motivo) { toast('Indica el motivo del cambio de nivel o de estado', 'err'); return; }
+    const actTxt = (document.getElementById('ei-act')?.value || '').trim();
     const cambiaVect = (document.getElementById('ei-ubi').value !== (o.Ubicacion || '')) ||
                        (document.getElementById('ei-tipo').value !== (o.Tipo || '')) ||
-                       (document.getElementById('ei-sit').value !== (o.Situacion || ''));
+                       !!actTxt;
     gas('actualizarIncidente', {
       id:        o.ID_Incidente,
       nombre,
@@ -2122,12 +2129,13 @@ function verEditarInc(o) {
       ubicacion: document.getElementById('ei-ubi').value,
       latitud:   document.getElementById('ei-lat').value,
       longitud:  document.getElementById('ei-lon').value,
-      situacion: document.getElementById('ei-sit').value,
+      situacion: o.Situacion || '',
+      actualizacion: actTxt,
       hashtags:  document.getElementById('ei-hashtags')?.value || '',
       operador:  APP.operador,
       motivo
     }, () => {
-      toast('Incidente actualizado', 'ok');
+      toast(actTxt ? 'Actualización registrada. Vuelve a generar el análisis predictivo para que la tenga en cuenta.' : 'Incidente actualizado', 'ok');
       cerrarModales();
       cargarIncidentes();
       if (_mapaDash) actualizarMapaDashboard();
@@ -2135,6 +2143,26 @@ function verEditarInc(o) {
     });
   });
   cargarTrazaInc(o.ID_Incidente);
+  cargarPartesInc(o.ID_Incidente);
+}
+
+function cargarPartesInc(id) {
+  gas('getPartesIncidente', id, res => {
+    const el = document.getElementById('ei-partes'); if (!el) return;
+    const d = res.data || [];
+    if (!d.length) { el.textContent = 'Todavía no hay actualizaciones registradas.'; return; }
+    el.innerHTML = [...d].reverse().map(p => {
+      const cambia = p.Gravedad_Anterior && p.Gravedad_Nueva && p.Gravedad_Anterior !== p.Gravedad_Nueva
+        ? `<span class="bx bx-m">${esc(p.Gravedad_Anterior)} → ${esc(p.Gravedad_Nueva)}</span>` : '';
+      const cambiaE = p.Estado_Anterior && p.Estado_Nuevo && p.Estado_Anterior !== p.Estado_Nuevo
+        ? `<span class="bx bx-m">${esc(p.Estado_Anterior)} → ${esc(p.Estado_Nuevo)}</span>` : '';
+      return `<div class="traza-row" style="display:block;padding:8px 0;border-bottom:1px solid var(--border)">
+        <div><span class="mono" style="font-size:14px">${esc(p.Timestamp||'')}</span> · <strong>${esc(p.Operador||'—')}</strong> ${cambia} ${cambiaE}</div>
+        <div style="margin-top:3px;white-space:pre-wrap;color:var(--text)">${esc(p.Texto||'')}</div>
+        ${p.Motivo && p.Motivo !== 'Situación inicial' ? `<div style="font-size:14px;color:var(--muted);margin-top:2px">Motivo del cambio: ${esc(p.Motivo)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }, () => { const el = document.getElementById('ei-partes'); if (el) el.textContent = 'No se pudo cargar el historial.'; });
 }
 
 function cargarTrazaInc(id) {
