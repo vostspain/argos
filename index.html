@@ -684,7 +684,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
             <button class="btn btn-gh" style="padding:2px 8px;font-size:13px" onclick="cargarAlertasExternas()" title="Actualizar">↻</button>
           </div>
         </div>
-        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN y Protección Civil...</div></div>
+        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil y GDACS...</div></div>
       </div>
     </div>
 
@@ -1877,9 +1877,10 @@ function _tabsAlertas(res) {
   const nC = res.csn?.length || 0;
   const nI = res.ign?.length || 0;
   const nP = res.procivil?.length || 0;
+  const nG = res.gdacs?.length || 0;
   const badge = (n, cls) => n ? `<span class="at-n ${cls}">${n}</span>` : '';
   // Pestaña inicial: la primera con datos, si no AEMET
-  const first = nA ? 'at' : nC ? 'ct' : nI ? 'it' : 'pt';
+  const first = nA ? 'at' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : 'at';
   // Contenido AEMET
   const pA = nA
     ? res.aemet.map(a => {
@@ -1900,17 +1901,23 @@ function _tabsAlertas(res) {
   const pP = nP
     ? res.procivil.map(n => `<div class="alert-card procivil"><div style="font-weight:600;font-size:14px">${esc(tc(n.titulo,70))}</div><div style="font-size:13px;color:var(--muted)">${n.url?`<a href="${esc(n.url)}" target="_blank" style="color:#0369a1">Ver noticia</a>`:'—'}</div></div>`).join('')
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin novedades en los últimos 3 días</div>';
+  // Contenido GDACS (solo alertas rojas)
+  const pG = nG
+    ? res.gdacs.map(g => `<div class="alert-card rojo"><div style="font-weight:600;font-size:14px">${esc(g.tipoTxt)} — ${esc(tc(g.titulo,80))}</div><div style="font-size:13px;color:var(--muted)">${g.pais?'📍 '+esc(tc(g.pais,60))+' · ':''}${esc(String(g.fecha||'').slice(0,10))}${g.severidad?' · '+esc(tc(g.severidad,90)):''}${urlSegura(g.url)?` · <a href="${urlSegura(g.url)}" target="_blank" rel="noopener" style="color:#b91c1c">Ver en GDACS</a>`:''}</div></div>`).join('')
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin alertas rojas de GDACS en los últimos 3 días</div>';
   return `
     <div class="at-tabs">
       <button class="at-tab${first==='at'?' active':''}" onclick="swAt(this,'at-a')">⚡ AEMET${badge(nA,'alerta')}</button>
       <button class="at-tab${first==='ct'?' active':''}" onclick="swAt(this,'at-c')">☢ CSN${badge(nC,'gris')}</button>
       <button class="at-tab${first==='it'?' active':''}" onclick="swAt(this,'at-i')">🔴 Sismología${badge(nI,'morado')}</button>
       <button class="at-tab${first==='pt'?' active':''}" onclick="swAt(this,'at-p')">🛡 PC${badge(nP,'azul')}</button>
+      <button class="at-tab${first==='gt'?' active':''}" onclick="swAt(this,'at-g')">🌍 GDACS${badge(nG,'alerta')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
     <div id="at-i" class="at-pane${first==='it'?' active':''}">${pI}</div>
-    <div id="at-p" class="at-pane${first==='pt'?' active':''}">${pP}</div>`;
+    <div id="at-p" class="at-pane${first==='pt'?' active':''}">${pP}</div>
+    <div id="at-g" class="at-pane${first==='gt'?' active':''}">${pG}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -1923,6 +1930,8 @@ function renderAlertas(data) {
   const c = document.getElementById('ext-alerts');
   if (!c) return;
   c.innerHTML = _tabsAlertas(data);
+  const tsEl = document.getElementById('ext-alerts-ts');
+  if (tsEl && data.actualizado) tsEl.textContent = `Actualizado a las ${data.actualizado}`;
   // Chips de estado en la tira superior
   const ds = document.getElementById('ds-sources');
   if (ds) {
@@ -1930,21 +1939,23 @@ function renderAlertas(data) {
     const nC = data.csn?.length || 0;
     const nI = data.ign?.length || 0;
     const nP = data.procivil?.length || 0;
+    const nG = data.gdacs?.length || 0;
     ds.innerHTML =
       `<button class="ds-chip${nA?' warn':' ok'}" onclick="swAt(document.querySelector('#ext-alerts .at-tab'),'at-a')">⚡ ${nA?nA+' aviso'+(nA>1?'s':''):'Sin alertas'}</button>` +
       `<button class="ds-chip${nC?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[1],'at-c')">☢ ${nC?nC+' suceso'+(nC>1?'s':''):'CSN OK'}</button>` +
       `<button class="ds-chip${nI?' info-c':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[2],'at-i')">🔴 ${nI?nI+' sismo'+(nI>1?'s':''):'Sin sismos'}</button>` +
-      `<button class="ds-chip${nP?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[3],'at-p')">🛡 ${nP?nP+' noticia'+(nP>1?'s':''):'PC sin novedades'}</button>`;
+      `<button class="ds-chip${nP?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[3],'at-p')">🛡 ${nP?nP+' noticia'+(nP>1?'s':''):'PC sin novedades'}</button>` +
+      `<button class="ds-chip${nG?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[4],'at-g')">🌍 ${nG?nG+' GDACS rojo'+(nG>1?'s':''):'GDACS sin rojos'}</button>`;
   }
 }
 
 function cargarAlertasExternas() {
   const c  = document.getElementById('ext-alerts');
   const ts = document.getElementById('ext-alerts-ts');
-  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN y Protección Civil...</div>';
-  gas('getAlertasExternas', undefined, res => {
+  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil y GDACS...</div>';
+  gas('getAlertasExternas', { forzar: true }, res => {
     c.innerHTML = _tabsAlertas(res);
-    if (ts) { const now = new Date(); ts.textContent = `Última actualización: ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`; }
+    if (ts) { const now = new Date(); ts.textContent = `Última actualización manual: ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`; }
   }, () => {
     c.innerHTML = '<div style="font-size:14px;color:var(--muted)">No se pudieron cargar las alertas.</div>';
     if (ts) ts.textContent = 'Error al consultar';
