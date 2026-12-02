@@ -1,7 +1,14 @@
 <!DOCTYPE html>
+<!--
+  © 2026 Jokin Zubieta. Todos los derechos reservados.
+  Este código es obra protegida. Queda prohibida su copia, reproducción,
+  modificación, distribución o uso sin autorización expresa y por escrito
+  del titular de los derechos.
+-->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="copyright" content="© 2026 Jokin Zubieta. Todos los derechos reservados.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARGOS · VOST Spain</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2661,12 +2668,24 @@ function cargarNarrativas() {
   });
 }
 
+// Grupo de una narrativa por su NCRS total (1–5); 'sin' si aún no tiene NCRS (p. ej. viene de J2)
+function _grupoNar(n) {
+  const v = Math.round(Number(n.NCRS_Total) || 0);
+  return v >= 1 ? Math.min(v, 5) : 'sin';
+}
+
+function filtrarNar(k) {
+  APP._narFiltro = k;
+  renderNarrativas(APP.narrativas || []);
+}
+
 function renderNarrativas(nars) {
   const c = document.getElementById('lista-nar');
   if (!nars.length) {
     c.innerHTML = '<div class="empty"><div class="ei">👁</div><div class="em">Sin narrativas detectadas</div></div>'; return;
   }
-  c.innerHTML = [...nars].reverse().map((n, idx) => {
+  const orden = [...nars].reverse();
+  const _tarjeta = (n, idx) => {
     const ncrs    = Number(n.NCRS_Total) || 0;
     const estado  = n.Estado || 'Activa';
     const publicado = estado === 'Desmentido publicado';
@@ -2736,7 +2755,28 @@ function renderNarrativas(nars) {
         </div>
       </div>
     </div>`;
+  };
+
+  const cuentas = { todas: orden.length, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, sin: 0 };
+  orden.forEach(n => { cuentas[_grupoNar(n)]++; });
+  let filtro = APP._narFiltro || 'todas';
+  if (filtro !== 'todas' && !cuentas[filtro]) filtro = 'todas';
+  const chip = (k, txt, cls) => `<button class="j2-chip ${cls}${filtro===String(k)?' sel':''}" onclick="filtrarNar('${k}')">${txt} <strong>${cuentas[k]}</strong></button>`;
+  const resumen = `<div class="j2-resumen">
+    ${chip('todas','📋 Todas','')}${chip(5,'NCRS 5 · urgente','j2-fal')}${chip(4,'NCRS 4 · desmentir','j2-fal')}
+    ${chip(3,'NCRS 3 · alerta','j2-pen')}${chip(2,'NCRS 2','j2-ver')}${chip(1,'NCRS 1','j2-ver')}
+    ${chip('sin','Sin NCRS (de J2)','j2-imp')}</div>`;
+  const grupos = [[5,'NCRS 5 — Desmentido urgente y contactar autoridades'],[4,'NCRS 4 — Publicar desmentido'],
+    [3,'NCRS 3 — Monitorizar y alerta interna'],[2,'NCRS 2 — Solo monitorizar'],[1,'NCRS 1 — Solo monitorizar'],
+    ['sin','Sin NCRS — pendientes de analizar']];
+  const cuerpo = grupos.map(([k, tit]) => {
+    if (filtro !== 'todas' && filtro !== String(k)) return '';
+    const lista = orden.filter(n => String(_grupoNar(n)) === String(k));
+    if (!lista.length) return '';
+    return `<div class="j2-grupo-tit">${tit} <span>${lista.length}</span></div>` + lista.map(n => _tarjeta(n, orden.indexOf(n))).join('');
   }).join('');
+  c.innerHTML = resumen + cuerpo;
+
 }
 
 function actualizarNcrs() {
