@@ -1,0 +1,15 @@
+ARGOS — Herramienta táctica de gestión de información de emergencias
+
+Copyright (c) 2026 Jokin Zubieta. Todos los derechos reservados.
+
+Este software y su código fuente son obra protegida por la legislación de
+propiedad intelectual. No se concede ninguna licencia de uso, copia,
+reproducción, modificación, fusión, publicación, distribución, sublicencia
+ni venta de este software, total o parcial, sin autorización expresa y por
+escrito de su titular, Jokin Zubieta.
+
+La visibilidad pública de este repositorio o de la página publicada a partir
+de él no implica cesión alguna de derechos ni autorización de uso.
+
+Cualquier uso no autorizado podrá dar lugar a las acciones legales que
+correspondan.
