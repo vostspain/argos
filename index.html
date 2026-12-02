@@ -395,6 +395,18 @@ input[type=range]{flex:1;accent-color:var(--primary)}
 .ve-proceso{background:#FEF3C7;color:#92400E}
 .ve-verificado{background:#D1FAE5;color:#065F46}
 .ve-imposible{background:#FEE2E2;color:#991B1B}
+.ve-falso{background:#FEE2E2;color:#991B1B}
+.ve-imp{background:#E5E7EB;color:#374151}
+.j2-resumen{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.j2-chip{border:1.5px solid var(--border);background:var(--surface,transparent);color:var(--text);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer}
+.j2-chip.sel{border-color:var(--text);font-weight:700}
+.j2-chip.j2-ver{background:#D1FAE5;color:#065F46;border-color:transparent}
+.j2-chip.j2-fal{background:#FEE2E2;color:#991B1B;border-color:transparent}
+.j2-chip.j2-imp{background:#E5E7EB;color:#374151;border-color:transparent}
+.j2-chip.j2-pen{background:#FEF3C7;color:#92400E;border-color:transparent}
+.j2-chip.sel{box-shadow:0 0 0 2px var(--text)}
+.j2-grupo-tit{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 0 6px}
+.j2-grupo-tit span{background:var(--border);border-radius:8px;padding:0 6px;margin-left:4px}
 .dato-card{border:1px solid var(--border);border-radius:var(--rl);padding:14px 16px;margin-bottom:10px;background:var(--surface);display:flex;gap:12px;align-items:flex-start}
 .dato-body{flex:1;min-width:0}
 .dato-derivado{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;background:var(--primary-dim);color:var(--primary)}
@@ -3729,6 +3741,27 @@ function cargarInteligencia() {
   _cargarVectoresGuardados(APP.incActivo.id);
 }
 
+// Grupo de verificación de un dato: ver (verdadero), fal (falso), imp (imposible), pen (pendiente)
+function _grupoVerif(d) {
+  if (d.Verificacion_Estado === 'Imposible') return 'imp';
+  if (d.Verificacion_Estado === 'Verificado' && d.Verificacion_Resultado === 'Falso') return 'fal';
+  if (d.Verificacion_Estado === 'Verificado' && d.Verificacion_Resultado === 'Correcto') return 'ver';
+  return 'pen';
+}
+
+function _etiquetaVerif(d) {
+  const g = _grupoVerif(d);
+  if (g === 'ver') return { txt: '✓ Verdadero', cls: 've-verificado' };
+  if (g === 'fal') return { txt: '✕ Falso', cls: 've-falso' };
+  if (g === 'imp') return { txt: 'Imposible de verificar', cls: 've-imp' };
+  return { txt: d.Verificacion_Estado === 'Verificado' ? 'Verificado · sin resultado' : (d.Verificacion_Estado || 'Detenido'), cls: '' };
+}
+
+function filtrarJ2(k) {
+  APP._j2Filtro = k;
+  renderInteligencia(APP._datosJ2 || []);
+}
+
 function renderInteligencia(datos) {
   APP._datosJ2 = datos;
   const c = document.getElementById('lista-int');
@@ -3736,7 +3769,7 @@ function renderInteligencia(datos) {
     c.innerHTML = '<div class="empty"><div class="ei">🔍</div><div class="em">Sin datos registrados. Pulsa «+ Registrar dato» para añadir.</div></div>';
     return;
   }
-  c.innerHTML = [...datos].reverse().map(d => {
+  const _tarjeta = d => {
     const cal   = d.Cal_Combinada || (d.Cal_Fuente + d.Cal_Dato);
     const esA1  = cal === 'A1';
     const estCls = {
@@ -3761,7 +3794,7 @@ function renderInteligencia(datos) {
       <div class="dato-body">
         <div class="fx ai g8 fw" style="margin-bottom:6px">
           <span style="font-weight:600;font-size:15px;flex:1">${esc(tc(d.Contenido, 80))}</span>
-          <span class="verif-estado ${estCls}">${esc(d.Verificacion_Estado||'Detenido')}</span>
+          <span class="verif-estado ${_etiquetaVerif(d).cls || estCls}">${esc(_etiquetaVerif(d).txt)}</span>
           ${derivadoBadge}
         </div>
         <div style="font-size:13px;color:var(--muted);margin-bottom:6px">
@@ -3780,7 +3813,24 @@ function renderInteligencia(datos) {
           ${d.Reevaluado === 'Sí' ? '<span class="dato-derivado" style="margin-left:6px">valoración modificada</span>' : ''}</div>
       </div>
     </div>`;
+  };
+
+  const cuentas = { todos: datos.length, pen: 0, ver: 0, fal: 0, imp: 0 };
+  datos.forEach(d => { cuentas[_grupoVerif(d)]++; });
+  let filtro = APP._j2Filtro || 'todos';
+  if (filtro !== 'todos' && !cuentas[filtro]) filtro = 'todos';
+  const chip = (k, ico, txt, cls) => `<button class="j2-chip ${cls}${filtro===k?' sel':''}" onclick="filtrarJ2('${k}')">${ico} ${txt} <strong>${cuentas[k]}</strong></button>`;
+  const resumen = `<div class="j2-resumen">
+    ${chip('todos','📋','Todos','')}${chip('ver','✅','Verdaderos','j2-ver')}${chip('fal','❌','Falsos','j2-fal')}
+    ${chip('imp','🚫','Imposibles de verificar','j2-imp')}${chip('pen','⏳','Pendientes','j2-pen')}</div>`;
+  const orden = [['pen','⏳ Pendientes de verificar'],['ver','✅ Verdaderos'],['fal','❌ Falsos'],['imp','🚫 Imposibles de verificar']];
+  const cuerpo = orden.map(([k, tit]) => {
+    if (filtro !== 'todos' && filtro !== k) return '';
+    const lista = datos.filter(d => _grupoVerif(d) === k).reverse();
+    if (!lista.length) return '';
+    return `<div class="j2-grupo-tit">${tit} <span>${lista.length}</span></div>` + lista.map(_tarjeta).join('');
   }).join('');
+  c.innerHTML = resumen + cuerpo;
 }
 
 function verDato(idDato) {
@@ -3793,7 +3843,7 @@ function verDato(idDato) {
   abrirModal('Detalle del dato', `
     <div class="fx ai g8" style="margin-bottom:10px">
       <div class="alm-badge alm-${d.Cal_Fuente||'F'}">${esc(cal)}</div>
-      <span class="verif-estado ${{'Detenido':'ve-detenido','En proceso':'ve-proceso','Verificado':'ve-verificado','Imposible':'ve-imposible'}[d.Verificacion_Estado]||'ve-detenido'}">${esc(d.Verificacion_Estado||'Detenido')}</span>
+      <span class="verif-estado ${_etiquetaVerif(d).cls || ({'Detenido':'ve-detenido','En proceso':'ve-proceso','Verificado':'ve-verificado'}[d.Verificacion_Estado]||'ve-detenido')}">${esc(_etiquetaVerif(d).txt)}</span>
       ${d.Reevaluado === 'Sí' ? '<span class="dato-derivado">valoración modificada</span>' : ''}
     </div>
     <div class="draft-box" style="min-height:60px;margin-bottom:10px">${esc(d.Contenido||'')}</div>
