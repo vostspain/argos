@@ -1039,6 +1039,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
         <div style="font-size:15px;color:var(--muted);margin-top:2px">Sistema del Almirantazgo — clasificación y verificación de datos de monitorización</div>
       </div>
       <div class="fx ai g8">
+        <button class="btn btn-gh" onclick="abrirCitasTuit()">🔁 Citas de un tuit</button>
         <button class="btn btn-p" onclick="abrirModalNuevoDato()">+ Registrar dato</button>
       </div>
     </div>
@@ -3764,7 +3765,7 @@ function renderInteligencia(datos) {
           ${derivadoBadge}
         </div>
         <div style="font-size:13px;color:var(--muted);margin-bottom:6px">
-          Fuente: ${esc(d.Fuente_Descripcion||'—')} ·
+          ${urlSegura(d.Enlace) ? `<a href="${urlSegura(d.Enlace)}" target="_blank" rel="noopener" style="color:var(--blue,#2563eb)">🔗 Enlace</a> · ` : ''}Fuente: ${esc(d.Fuente_Descripcion||'—')} ·
           ${esc(ALM_FUENTE_LABELS[d.Cal_Fuente]||'')} / ${esc(ALM_DATO_LABELS[d.Cal_Dato]||'')}
           · ${esc(d.Operador||'—')} · ${esc(d.Timestamp||'—')}
         </div>
@@ -3797,6 +3798,7 @@ function verDato(idDato) {
     </div>
     <div class="draft-box" style="min-height:60px;margin-bottom:10px">${esc(d.Contenido||'')}</div>
     ${fila('Fuente', esc(d.Fuente_Descripcion||'—'))}
+    ${d.Enlace ? fila('Enlace', urlSegura(d.Enlace) ? `<a href="${urlSegura(d.Enlace)}" target="_blank" rel="noopener">${esc(d.Enlace)}</a>` : esc(d.Enlace)) : ''}
     ${fila('Fiabilidad de la fuente', esc((d.Cal_Fuente||'—') + ' — ' + (ALM_FUENTE_LABELS[d.Cal_Fuente]||'')))}
     ${fila('Credibilidad del dato', esc((d.Cal_Dato||'—') + ' — ' + (ALM_DATO_LABELS[d.Cal_Dato]||'')))}
     ${fila('Registrado por', esc((d.Operador||'—') + ' · ' + (d.Timestamp||'—')))}
@@ -3872,7 +3874,57 @@ function abrirReevaluacion(idDato) {
   }, () => { const el = document.getElementById('rv-hist'); if (el) el.textContent = 'No se pudo cargar el historial.'; });
 }
 
-function abrirModalNuevoDato() {
+// ── Citas de un tuit ──
+function _parseTuit(url) {
+  const m = String(url || '').trim().match(/(?:^|\/\/)(?:www\.|mobile\.)?(?:x|twitter)\.com\/(\w{1,15})\/status(?:es)?\/(\d{5,25})/i);
+  return m ? { user: m[1], id: m[2], url: `https://x.com/${m[1]}/status/${m[2]}` } : null;
+}
+
+let _citasCtx = null;
+
+function abrirCitasTuit() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  abrirModal('Citas de un tuit', `
+    <div class="fgr">
+      <div class="fg full"><label>Enlace del tuit original</label>
+        <input id="ct-url" type="text" placeholder="https://x.com/usuario/status/1234567890" oninput="_actualizarCitasTuit()"></div>
+      <div id="ct-botones" class="fg full" style="font-size:14px;color:var(--muted)">Pega el enlace y aparecerán los botones de búsqueda.</div>
+      <div class="fg full"><label>Registrar una cita que hayas encontrado</label>
+        <input id="ct-cita" type="text" placeholder="Enlace del tuit que cita al original">
+        <div style="font-size:13px;color:var(--muted);margin-top:3px">Se abrirá el registro de dato con la cuenta y el enlace rellenos, para que añadas el texto y la valoración. Después podrás enviarlo a Narrativas.</div></div>
+    </div>
+  `, 'Registrar cita como dato', 'btn-p', () => {
+    const o = _parseTuit(document.getElementById('ct-url').value);
+    const c = _parseTuit(document.getElementById('ct-cita').value);
+    if (!c) { toast('Pega el enlace de la cita (x.com/usuario/status/…)', 'err'); return; }
+    cerrarModales();
+    abrirModalNuevoDato({
+      enlace: c.url,
+      fuente: 'Cuenta X @' + c.user + ' (cita)',
+      contenido: `Cita de @${c.user} al tuit ${o ? 'de @' + o.user + ' (' + o.url + ')' : 'original'}: «PEGA AQUÍ EL TEXTO DE LA CITA»`
+    });
+  });
+}
+
+function _actualizarCitasTuit() {
+  const el = document.getElementById('ct-botones'); if (!el) return;
+  const t = _parseTuit(document.getElementById('ct-url').value);
+  _citasCtx = t;
+  if (!t) { el.style.color = 'var(--muted)'; el.textContent = 'Pega el enlace y aparecerán los botones de búsqueda.'; return; }
+  const bus = q => `https://x.com/search?q=${encodeURIComponent(q)}&f=live`;
+  const b = (txt, href) => `<a class="btn btn-gh btn-sm" style="margin:0 6px 6px 0;display:inline-block;text-decoration:none" href="${urlSegura(href)}" target="_blank" rel="noopener">${txt}</a>`;
+  el.style.color = 'var(--text)';
+  el.innerHTML = `<div style="margin-bottom:6px">Tuit de <strong>@${esc(t.user)}</strong> · ${esc(t.id)}</div>
+    ${b('Ver citas del tuit', t.url + '/quotes')}
+    ${b('Buscar citas (más recientes)', bus('quoted_tweet_id:' + t.id))}
+    ${b('Citas sin la cuenta original', bus('quoted_tweet_id:' + t.id + ' -from:' + t.user))}
+    ${b('Citas con más impacto', bus('quoted_tweet_id:' + t.id + ' min_faves:10'))}
+    ${b('Quien enlaza el tuit', bus('url:"' + t.url.replace(/^https:\/\//, '') + '"'))}
+    <div style="font-size:13px;color:var(--muted);margin-top:4px">X puede pedirte iniciar sesión para ver las búsquedas. Si «Ver citas» no muestra nada, usa las búsquedas.</div>`;
+}
+
+function abrirModalNuevoDato(pre) {
+  pre = (pre && typeof pre === 'object' && pre.contenido !== undefined) ? pre : null;
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
   _almFuente = 'F'; _almDato = '6';
 
@@ -3889,6 +3941,8 @@ function abrirModalNuevoDato() {
         <textarea id="nd-contenido" rows="3" placeholder="Describe el dato o información detectada..."></textarea></div>
       <div class="fg full"><label>Fuente / Origen</label>
         <input id="nd-fuente" type="text" placeholder="Ej: Cuenta X @usuario, Telegram canal oficial, Testigo directo..."></div>
+      <div class="fg full"><label>Enlace <span style="font-weight:400;color:var(--muted)">(opcional)</span></label>
+        <input id="nd-enlace" type="text" placeholder="https://..."></div>
       <div class="fg full">
         <label>Fiabilidad de la fuente (A = más fiable → F = no valorable)</label>
         <div class="alm-grid" style="grid-template-columns:repeat(6,1fr)">${fuenteOps}</div>
@@ -3911,6 +3965,7 @@ function abrirModalNuevoDato() {
       operador:     APP.operador,
       contenido,
       fuente:       document.getElementById('nd-fuente').value,
+      enlace:       document.getElementById('nd-enlace').value.trim(),
       cal_fuente:   _almFuente,
       cal_dato:     _almDato
     }, res => {
@@ -3919,6 +3974,10 @@ function abrirModalNuevoDato() {
       cargarInteligencia();
     });
   });
+  if (pre) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+    set('nd-contenido', pre.contenido); set('nd-fuente', pre.fuente); set('nd-enlace', pre.enlace);
+  }
 }
 
 function selAlm(tipo, val) {
