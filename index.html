@@ -2117,6 +2117,8 @@ function verEditarInc(o) {
           <input id="ei-lat" type="text" value="${esc(o.Latitud||'')}" placeholder="Latitud" style="flex:1;font-family:var(--mono);font-size:14px" ${cerrado?'disabled':''}>
           <input id="ei-lon" type="text" value="${esc(o.Longitud||'')}" placeholder="Longitud" style="flex:1;font-family:var(--mono);font-size:14px" ${cerrado?'disabled':''}>
         </div>
+        <div id="mapa-edit" style="height:260px;border-radius:8px;margin-top:8px;border:1px solid var(--border)"></div>
+        ${!cerrado?'<div style="font-size:12px;color:var(--muted);margin-top:3px">Arrastra el icono o haz clic en el mapa para colocar el incidente. Las coordenadas se rellenan solas.</div>':''}
       </div>
       <div class="fg full"><label>Situación vigente</label>
         <textarea id="ei-sit" rows="3" disabled style="opacity:.85">${esc(o.Situacion||'')}</textarea>
@@ -2175,6 +2177,50 @@ function verEditarInc(o) {
   });
   cargarTrazaInc(o.ID_Incidente);
   cargarPartesInc(o.ID_Incidente);
+  inicializarMapaEdicion(o, cerrado);
+}
+
+// Mapa del modal de edición: icono arrastrable que actualiza latitud y longitud
+let _mapaEdit = null, _mapaEditMarker = null;
+
+function inicializarMapaEdicion(o, cerrado) {
+  const el = document.getElementById('mapa-edit');
+  if (!el || typeof L === 'undefined') return;
+  if (_mapaEdit) { try { _mapaEdit.remove(); } catch(_) {} _mapaEdit = null; _mapaEditMarker = null; }
+  const lat = parseFloat(o.Latitud), lon = parseFloat(o.Longitud);
+  const hay = !isNaN(lat) && !isNaN(lon);
+  _mapaEdit = L.map('mapa-edit', { zoomControl: true, scrollWheelZoom: true }).setView(hay ? [lat, lon] : [40.4, -3.7], hay ? 14 : 6);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM', maxZoom: 18 }).addTo(_mapaEdit);
+  const icono = () => { try { return crearMarcadorSVG(o.Tipo, o.Gravedad); } catch(_) { return undefined; } };
+  const poner = (la, lo) => {
+    if (_mapaEditMarker) { _mapaEditMarker.setLatLng([la, lo]); return; }
+    const opts = { draggable: !cerrado }; const ic = icono(); if (ic) opts.icon = ic;
+    _mapaEditMarker = L.marker([la, lo], opts).addTo(_mapaEdit);
+    _mapaEditMarker.on('dragend', () => { const p = _mapaEditMarker.getLatLng(); _fijarCoordsEdicion(p.lat, p.lng, false); });
+  };
+  _mapaEdit._poner = poner;
+  if (hay) poner(lat, lon);
+  if (!cerrado) {
+    _mapaEdit.on('click', e => { poner(e.latlng.lat, e.latlng.lng); _fijarCoordsEdicion(e.latlng.lat, e.latlng.lng, false); });
+    ['ei-lat', 'ei-lon'].forEach(id => document.getElementById(id)?.addEventListener('change', moverMarcadorEdicion));
+  }
+  _mapaEdit.getContainer().addEventListener('wheel', e => e.stopPropagation(), { passive: false });
+  setTimeout(() => { if (_mapaEdit) _mapaEdit.invalidateSize(); }, 300);
+}
+
+function _fijarCoordsEdicion(lat, lon, centrar) {
+  document.getElementById('ei-lat').value = Number(lat).toFixed(6);
+  document.getElementById('ei-lon').value = Number(lon).toFixed(6);
+  if (centrar && _mapaEdit) _mapaEdit.setView([lat, lon], 15);
+}
+
+function moverMarcadorEdicion() {
+  if (!_mapaEdit) return;
+  const la = parseFloat(String(document.getElementById('ei-lat').value).replace(',', '.'));
+  const lo = parseFloat(String(document.getElementById('ei-lon').value).replace(',', '.'));
+  if (isNaN(la) || isNaN(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return;
+  _mapaEdit._poner(la, lo);
+  _mapaEdit.setView([la, lo], 15);
 }
 
 function cargarPartesInc(id) {
@@ -2226,6 +2272,7 @@ async function geocodificarEdicion() {
       const lugar = (data[0].display_name || '').split(',').slice(0,3).join(',');
       document.getElementById('ei-lat').value = lat;
       document.getElementById('ei-lon').value = lon;
+      moverMarcadorEdicion();
       toast('📍 ' + lat + ', ' + lon + ' — ' + lugar, 'ok');
     } else {
       toast('Ubicación no encontrada en España/Portugal/Francia. Introduce las coordenadas manualmente.', 'info');
@@ -2914,13 +2961,12 @@ function cargarHipotesis() {
   if (!APP.incActivo) { mostrarPanel('hip', false); return; }
   mostrarPanel('hip', true);
   gas('getHipotesis', APP.incActivo.id, res => {
-    const data = res.data || [];
-    if (data.length) {
-      try {
-        const last = JSON.parse(data[data.length-1].JSON_Completo || '{}');
-        renderHipotesis(last);
-      } catch(_) {}
-    }
+    const vers = [];
+    (res.data || []).forEach(r => {
+      try { vers.push({ ts: r.Timestamp || '', grav: r.Gravedad || '', sit: r.Situacion_Snapshot || '', data: JSON.parse(r.JSON_Completo || '{}') }); } catch(_) {}
+    });
+    APP._hipVersiones = vers;
+    if (vers.length) renderHipotesisHist();
   });
 }
 
@@ -2944,8 +2990,9 @@ function generarHipotesis() {
     aiDone();
     btn.disabled = false;
     btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Generar análisis predictivo';
-    renderHipotesis(res.hipotesis || {});
-    toast('Análisis predictivo completado', 'ok');
+    APP._hipVersiones = (APP._hipVersiones || []).concat([{ ts: new Date().toLocaleString('es-ES'), grav: '', sit: '', data: res.hipotesis || {} }]);
+    renderHipotesisHist();
+    toast('Análisis predictivo completado. Los anteriores se conservan en «Análisis anteriores».', 'ok');
   }, () => {
     aiDone();
     btn.disabled = false;
@@ -2960,10 +3007,10 @@ function _ul(items) {
   return items.length ? '<ul class="hx-ul">' + items.map(i => `<li>${esc(i)}</li>`).join('') + '</ul>' : '';
 }
 
-function _htmlQueHacer(hip, i) {
+function _htmlQueHacer(hip, i, v) {
   const acc = Array.isArray(hip.acciones) ? hip.acciones.filter(a => a && a.accion) : [];
   if (!acc.length && !hip.recomendacion_argos) return '';
-  const btn = j => `<button class="btn btn-gh btn-sm" style="margin-top:6px" onclick="abrirPromptAccion(${i},${j})">✍️ Preparar prompt con IA</button>`;
+  const btn = j => `<button class="btn btn-gh btn-sm" style="margin-top:6px" onclick="abrirPromptAccion(${i},${j},${v})">✍️ Preparar prompt con IA</button>`;
   const cuerpo = acc.length
     ? acc.map((a, j) => `<div style="margin-bottom:10px">
         <div><strong>${esc(a.accion)}</strong></div>
@@ -2976,9 +3023,11 @@ function _htmlQueHacer(hip, i) {
 
 let _accionCtx = null;
 
-function abrirPromptAccion(i, j) {
+function abrirPromptAccion(i, j, v) {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
-  const hip = ((APP._hipData || {}).hipotesis || [])[i];
+  const vers = APP._hipVersiones || [];
+  const ver  = vers[(v === undefined || v === null || isNaN(v)) ? vers.length - 1 : v];
+  const hip  = ((ver && ver.data || {}).hipotesis || [])[i];
   if (!hip) { toast('No se encuentra la hipótesis. Vuelve a generar el análisis.', 'err'); return; }
   const a = j >= 0 ? (hip.acciones || [])[j] : { accion: hip.recomendacion_argos, motivo: '' };
   if (!a || !a.accion) { toast('Acción no disponible', 'err'); return; }
@@ -3045,13 +3094,9 @@ function copiarTextoPA(id) {
     () => { document.getElementById(id).select(); toast('Selecciona y copia con Ctrl+C', 'err'); });
 }
 
-function renderHipotesis(data) {
-  APP._hipData = data;
-  const hips = data.hipotesis || [];
-  if (!hips.length) {
-    document.getElementById('hip-resultado').innerHTML = '<div class="empty"><div class="ei">🔮</div><div class="em">No hay hipótesis generadas todavía.</div></div>';
-    return;
-  }
+function _htmlHipotesis(data, v, abiertas) {
+  const hips = (data && data.hipotesis) || [];
+  if (!hips.length) return '<div class="empty"><div class="ei">🔮</div><div class="em">Este análisis no contiene hipótesis.</div></div>';
   const catCls = { 'Evolución física':'H1', 'Narrativas hostiles':'H2', 'Comportamiento ciudadano':'H3', 'Estrategia informativa':'H4' };
   let h = '';
   if (data.resumen_ejecutivo) {
@@ -3069,7 +3114,7 @@ function renderHipotesis(data) {
     const prec    = hip.precedente || {};
     const puntos  = (hip.puntos_clave && hip.puntos_clave.length) ? hip.puntos_clave : _frases(hip.descripcion);
     const ind     = Array.isArray(hip.indicadores) ? hip.indicadores : [];
-    return `<details class="hx-card" open>
+    return `<details class="hx-card"${abiertas ? ' open' : ''}>
       <summary class="hx-sum">
         <span class="hip-cat hip-${cls}">${esc(hip.categoria||`Hipótesis ${num}`)}</span>
         <span class="hip-prob prob-${hip.probabilidad||'Media'}">${hip.probabilidad||'—'}</span>
@@ -3083,12 +3128,38 @@ function renderHipotesis(data) {
           <div>${esc(prec.descripcion)}</div>
           ${prec.lugar_fecha ? `<div style="font-size:14px;color:var(--muted);margin-top:4px">${esc(prec.lugar_fecha)}${prec.fuente ? ' · ' + esc(prec.fuente) : ''}</div>` : ''}
         </div>` : ''}
-        ${_htmlQueHacer(hip, i)}
+        ${_htmlQueHacer(hip, i, v)}
       </div>
     </details>`;
   }).join('');
-  document.getElementById('hip-resultado').innerHTML = h;
+  return h;
 }
+
+// Muestra el análisis más reciente y, debajo, los anteriores en desplegables (no se pierde ninguno).
+function renderHipotesisHist() {
+  const V = APP._hipVersiones || [];
+  const cont = document.getElementById('hip-resultado');
+  if (!V.length) { cont.innerHTML = '<div class="empty"><div class="ei">🔮</div><div class="em">No hay hipótesis generadas todavía.</div></div>'; return; }
+  const ult = V.length - 1;
+  let h = `<div style="font-size:14px;color:var(--muted);margin-bottom:10px">Análisis más reciente · ${esc(V[ult].ts || '')}${V[ult].grav ? ' · ' + esc(V[ult].grav) : ''}</div>`;
+  h += _htmlHipotesis(V[ult].data, ult, true);
+  if (V.length > 1) {
+    h += `<details class="hx-hist" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:16px;padding:8px 0">📚 Análisis anteriores (${V.length - 1})</summary>`;
+    for (let k = ult - 1; k >= 0; k--) {
+      const x = V[k];
+      const res = String((x.data && x.data.resumen_ejecutivo) || '').slice(0, 120);
+      h += `<details style="margin:8px 0;border:1px solid var(--border);border-radius:var(--rl);padding:8px 12px">
+        <summary style="cursor:pointer;font-size:15px"><strong>${esc(x.ts || 'Análisis ' + (k + 1))}</strong>${x.grav ? ' · ' + esc(x.grav) : ''}${res ? ' — <span style="color:var(--muted)">' + esc(res) + '…</span>' : ''}</summary>
+        ${x.sit ? `<div style="font-size:13px;color:var(--muted);margin:8px 0">Situación en ese momento: ${esc(x.sit)}</div>` : ''}
+        <div style="margin-top:8px">${_htmlHipotesis(x.data, k, false)}</div>
+      </details>`;
+    }
+    h += '</details>';
+  }
+  cont.innerHTML = h;
+}
+
+
 
 // ═══ LECCIONES ═══════════════════════════════════════════════
 // Cache de lecciones para el modal
