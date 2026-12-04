@@ -1075,6 +1075,18 @@ input[type=range]{flex:1;accent-color:var(--primary)}
         <div id="int-vectores-body"></div>
       </div>
 
+      <!-- Análisis externos (Grok / OSINT) -->
+      <div class="card" id="int-analisis-card" style="margin-bottom:14px">
+        <div class="card-title" style="margin-bottom:6px">🗂 Análisis externos — Grok (X) y OSINT</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Descarga el prompt ya adaptado a este incidente, pásaselo a la IA externa y sube aquí el informe en Markdown. ARGOS lo analiza y lo trata siempre como información sin verificar.</div>
+        <div class="fx g8 fw" style="margin-bottom:12px">
+          <button class="btn btn-gh btn-sm" onclick="abrirDescargaPrompt('grok')">⬇ Prompt Grok (X)</button>
+          <button class="btn btn-gh btn-sm" onclick="abrirDescargaPrompt('osint')">⬇ Prompt OSINT</button>
+          <button class="btn btn-p btn-sm" onclick="abrirSubirAnalisis()">⬆ Subir análisis (.md)</button>
+        </div>
+        <div id="int-analisis-body"><div style="font-size:14px;color:var(--muted)">Cargando…</div></div>
+      </div>
+
       <!-- Leyenda del Almirantazgo -->
       <div class="card" style="margin-bottom:14px">
         <div class="card-title" style="margin-bottom:8px">Tabla de clasificación — Sistema del Almirantazgo</div>
@@ -1775,7 +1787,7 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbxPLn3hETppfNlOsHWucnSx
 const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
-  importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000,
+  importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
   generarPromptAccion: 120000, ejecutarPromptAccion: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
@@ -3428,6 +3440,7 @@ function _renderInforme(d) {
   const nars = d.nars || [];
   const lecs = d.lecs || [];
   const ftes = d.ftes || [];
+  const anex = d.anex || [];
   const e    = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const dur  = calcularDuracion(inc.Timestamp, inc.Fecha_Cierre || null);
 
@@ -3509,6 +3522,11 @@ ${sec('Fuentes vinculadas al incidente (' + ftes.length + ')',
       e(f.Organismo), e(_catNueva(f.Categoria, f)), e(f.Ambito) + (f.CCAA ? ' · ' + e(f.CCAA) : ''), e(f.Web_Oficial)||'—',
       [f.X_Handle ? 'X: ' + e(f.X_Handle) : '', f.Bluesky_Handle ? 'Bluesky: ' + e(f.Bluesky_Handle) : '', f.WhatsApp_Canal ? 'WhatsApp: ' + e(f.WhatsApp_Canal) : ''].filter(Boolean).join('<br>') || '—'
     ]))
+)}
+
+${sec('Análisis externos incorporados (' + anex.length + ')',
+  tbl(['Fecha','Tipo','Título','Operador','Resumen (sin verificar)'],
+    anex.map(a=>[`<span class="mono">${e(a.timestamp)}</span>`, e(a.tipo), e(a.titulo), e(a.operador), e(((a.analisis||{}).resumen||'').slice(0,300))||'—']))
 )}
 
 ${sec('Narrativas detectadas',
@@ -3882,6 +3900,7 @@ function cargarInteligencia() {
   mostrarPanel('int', true);
   gas('getInteligencia', APP.incActivo.id, res => renderInteligencia(res.data || []));
   _cargarVectoresGuardados(APP.incActivo.id);
+  cargarAnalisisExternos();
 }
 
 // Grupo de verificación de un dato: ver (verdadero), fal (falso), imp (imposible), pen (pendiente)
@@ -4946,6 +4965,188 @@ function _monTogglePlat(plat) {
     pane.style.display = 'block';
     document.getElementById('mon-tab-' + plat)?.classList.add('active');
   }
+}
+
+// ═══ ANÁLISIS EXTERNOS (Grok / OSINT) ═══════════════════════
+const _PROMPT_GROK  = "Investiga en X el suceso {{SUCESO}}.\nRealiza el análisis de forma sistemática y basándote solo en datos públicos visibles, con estas condiciones:\n- Ventana temporal: {{VENTANA}}.\n- Idioma y geolocalización aproximada: {{IDIOMA_GEO}}.\n1. Identifica las cuentas oficiales o institucionales relacionadas (gobiernos, cuerpos de seguridad, protección civil, ayuntamientos, medios públicos, organizaciones afectadas…). Indica su usuario, número de seguidores y el tipo de información que están publicando.\n2. Detecta los hashtags principales asociados al suceso. Ordena los que más volumen e interacción (likes, reposts, respuestas) están generando en la ventana temporal indicada.\n3. Busca mensajes idénticos o casi idénticos (mismo texto literal) publicados por distintas cuentas. Lista esas cuentas, el texto exacto y el volumen aproximado de repeticiones.\n4. Señala los usuarios o cuentas que más interacción están generando (más likes, reposts o respuestas) sobre el tema, diferenciando si son cuentas verificadas, medios, influencers o cuentas ordinarias. Indica también qué cuentas están amplificando más un mensaje concreto (quién lo está reposteando con mayor frecuencia).\n5. Analiza si hay indicios de actividad coordinada o de alto volumen en poco tiempo (muchas publicaciones similares desde cuentas recientes, con pocos seguidores, patrones de publicación muy seguidos, etc.). Describe los patrones observables sin afirmar que sean bots de forma definitiva.\n6. Resume la cronología básica de lo que se está publicando (primeras menciones relevantes, picos de actividad, mensajes que más se están amplificando) y describe la evolución del volumen: si la actividad está subiendo, estabilizándose o bajando.\n7. Compara lo que se está difundiendo en X con la información oficial disponible fuera de la plataforma (comunicados de Protección Civil, 112, Ministerio del Interior, AEMET, autoridades locales u otras fuentes institucionales). Destaca coincidencias, diferencias o información que esté siendo contradicha o matizada por esas fuentes.\n8. Identifica publicaciones ofensivas o con insultos relacionados con el suceso, así como mensajes que difunden información no confirmada o contradicha por fuentes oficiales. Indica el tipo de contenido (insultos, acusaciones sin base, datos incorrectos, etc.), las cuentas que más los publican o amplifican y, cuando sea posible, el volumen aproximado de interacción que generan.\n9. Incluye al final una lista con todas las fuentes consultadas (tanto en X como fuera de la plataforma), indicando el enlace o identificador correspondiente de cada una, para poder comprobar la información.\nPresenta los resultados de forma clara, separada por apartados, con ejemplos concretos de publicaciones o usuarios cuando sea relevante.\n\nCrea un archivo en formato MD del análisis para poder descargarlo.";
+const _PROMPT_OSINT = "Act like an expert OSINT analyst, especializado en inteligencia de fuentes abiertas, investigación digital, monitorización de medios, verificación de información y detección de desinformación.\n\nOBJETIVO\n\nInvestiga exhaustivamente el siguiente suceso mediante Google y fuentes abiertas de Internet, excluyendo completamente X (Twitter), sus publicaciones, perfiles y réplicas directas.\n\nPARÁMETROS DE INVESTIGACIÓN\n\n- Suceso: {{SUCESO}}.\n- Ventana temporal: {{VENTANA}}.\n- Ámbito geográfico: {{AMBITO}}.\n- Idioma prioritario: {{IDIOMA}}.\n\nMETODOLOGÍA DE BÚSQUEDA\n\nUtiliza Google, Google News y operadores avanzados de búsqueda cuando estén disponibles: site:, before:, after:, intitle:, comillas y exclusiones de dominios. Si Google no está disponible, utiliza el buscador web accesible e indícalo expresamente.\n\nConsulta prensa nacional, regional y local, agencias de noticias, medios digitales, blogs, foros públicos, organismos oficiales, servicios de emergencias, asociaciones, publicaciones especializadas y otras fuentes abiertas relevantes.\n\nRealiza búsquedas sucesivas utilizando sinónimos, variantes geográficas, palabras clave y expresiones relacionadas. Abre las fuentes originales y contrasta sus contenidos.\n\nESTRUCTURA DEL INFORME\n\n1. Resumen ejecutivo: principales hallazgos, situación actual y conclusiones relevantes.\n\n2. Fuentes institucionales: organismos implicados, comunicados, declaraciones oficiales y enlaces.\n\n3. Cobertura mediática: medios, autores, titulares, palabras clave, narrativas predominantes y alcance o interacción cuando existan métricas públicas.\n\n4. Contenidos repetidos: identifica titulares, artículos y mensajes idénticos o similares, posibles fuentes originales, republicaciones y número de coincidencias observadas.\n\n5. Difusión y amplificación: identifica medios, blogs, organizaciones y dominios que más publicaciones generan o amplifican determinadas narrativas.\n\n6. Posible actividad coordinada: analiza simultaneidad, similitud textual, publicación masiva y patrones de republicación. Distingue sindicación periodística legítima de posibles campañas coordinadas, sin formular acusaciones infundadas.\n\n7. Cronología: diferencia fecha del acontecimiento, publicación y actualización. Identifica primeras menciones, picos y evolución de la cobertura observada.\n\n8. Contraste informativo: compara versiones mediáticas con fuentes oficiales, señalando coincidencias, contradicciones, rectificaciones e incertidumbres.\n\n9. Desinformación y contenido ofensivo: identifica rumores, bulos, insultos, acusaciones sin pruebas y titulares engañosos, aportando ejemplos verificables.\n\n10. Fuentes: incluye título, autor, medio, fecha, URL directa y fiabilidad justificada.\n\nREQUISITOS\n\n- Diferencia hechos confirmados, afirmaciones no verificadas e hipótesis.\n- Cita cada hallazgo relevante.\n- No inventes métricas ni extrapoles resultados al conjunto de Internet.\n- Explicita limitaciones, cobertura y metodología.\n- Excluye x.com y twitter.com.\n- Utiliza tablas comparativas y conclusiones objetivas.\n\nENTREGABLE\n\nPresenta el informe completo en español y genera un archivo Markdown (.md) descargable con todos los resultados, tablas, referencias y enlaces.\n\nTake a deep breath and work on this problem step-by-step.";
+const _AN_TIPOS = ['Grok / X', 'OSINT general', 'Otro'];
+const _AN_MAX_CHARS = 150000;
+
+function _descargarTexto(nombre, texto, mime) {
+  const blob = new Blob([texto], { type: (mime || 'text/markdown') + ';charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function _slug(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'incidente';
+}
+
+function abrirDescargaPrompt(tipo) {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  const inc = APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id) || {};
+  const ahora = new Date().toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const suceso = [inc.Tipo, inc.Nombre].filter(Boolean).join(' — ') + (inc.Ubicacion ? ', en ' + inc.Ubicacion : '') + (inc.Timestamp ? ', iniciado el ' + inc.Timestamp : '');
+  abrirModal(tipo === 'grok' ? 'Prompt para Grok (X)' : 'Prompt para análisis OSINT', `
+    <div class="info-box" style="margin-bottom:10px">Rellenado con los datos del incidente. Ajusta lo que haga falta antes de descargar.</div>
+    <div class="fgr">
+      <div class="fg full"><label>Suceso</label><textarea id="pr-suceso" rows="3">${esc(suceso)}</textarea></div>
+      <div class="fg full"><label>Ventana temporal</label>
+        <input id="pr-ventana" type="text" value="${esc('desde ' + (inc.Timestamp || 'el inicio del incidente') + ' hasta ahora (' + ahora + ')')}"></div>
+      <div class="fg"><label>Ámbito geográfico</label>
+        <input id="pr-ambito" type="text" value="${esc(inc.Ubicacion ? 'España, centrado en ' + inc.Ubicacion : 'España')}"></div>
+      <div class="fg"><label>Idioma</label><input id="pr-idioma" type="text" value="español"></div>
+      <div class="fg full"><label style="display:flex;gap:8px;align-items:center;font-weight:400">
+        <input type="checkbox" id="pr-ctx" checked> Añadir al final el contexto conocido del incidente (para orientar la búsqueda, sin darlo por confirmado)</label></div>
+    </div>`, '⬇ Descargar .md', 'btn-p', () => {
+    const v = id => (document.getElementById(id)?.value || '').trim();
+    const rellenos = {
+      '{{SUCESO}}': v('pr-suceso'), '{{VENTANA}}': v('pr-ventana'), '{{AMBITO}}': v('pr-ambito'), '{{IDIOMA}}': v('pr-idioma'),
+      '{{IDIOMA_GEO}}': 'principalmente en ' + v('pr-idioma') + ' y ' + v('pr-ambito')
+    };
+    if (!rellenos['{{SUCESO}}']) { toast('Describe el suceso', 'err'); return; }
+    let txt = tipo === 'grok' ? _PROMPT_GROK : _PROMPT_OSINT;
+    Object.keys(rellenos).forEach(k => { txt = txt.split(k).join(rellenos[k]); });
+    if (document.getElementById('pr-ctx')?.checked) {
+      txt += '\n\n---\nCONTEXTO CONOCIDO DEL INCIDENTE (solo para orientar la búsqueda; no lo des por confirmado)\n' +
+        '- Nombre: ' + (inc.Nombre || '—') + '\n- Tipo: ' + (inc.Tipo || '—') + '\n- Ubicación: ' + (inc.Ubicacion || '—') +
+        '\n- Gravedad: ' + (inc.Gravedad || '—') + '\n- Situación vigente: ' + String(inc.Situacion || '—').slice(0, 800) + '\n';
+    }
+    _descargarTexto('Prompt_' + (tipo === 'grok' ? 'Grok' : 'OSINT') + '_' + _slug(inc.Nombre) + '.md', txt);
+    toast('Prompt descargado', 'ok');
+    cerrarModales();
+  });
+}
+
+function cargarAnalisisExternos() {
+  if (!APP.incActivo) return;
+  const id = APP.incActivo.id;
+  gas('getAnalisisExternos', id, res => {
+    if (APP.incActivo?.id !== id) return;
+    APP._anList = res.data || [];
+    _renderAnalisis();
+  }, () => { const b = document.getElementById('int-analisis-body'); if (b) b.innerHTML = '<div style="font-size:14px;color:var(--muted)">No se pudieron cargar los análisis.</div>'; });
+}
+
+function _renderAnalisis() {
+  const body = document.getElementById('int-analisis-body');
+  if (!body) return;
+  const lista = APP._anList || [];
+  if (!lista.length) { body.innerHTML = '<div style="font-size:14px;color:var(--muted)">Aún no hay análisis externos para este incidente.</div>'; return; }
+  const li = arr => (arr || []).length ? '<ul style="margin:4px 0 8px 18px">' + arr.map(x => `<li style="margin:2px 0">${esc(x)}</li>`).join('') + '</ul>' : '';
+  const tipos = [..._AN_TIPOS, ...new Set(lista.map(a => a.tipo).filter(t => !_AN_TIPOS.includes(t)))];
+  body.innerHTML = tipos.map(tipo => {
+    const grupo = lista.filter(a => a.tipo === tipo);
+    if (!grupo.length) return '';
+    return `<details open style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;font-size:15px">${esc(tipo)} (${grupo.length})</summary>` +
+      grupo.map(a => {
+        const an = a.analisis;
+        let det = '';
+        if (an) {
+          det += `<div class="hx-lab">Resumen</div><div style="font-size:14px;margin:2px 0 8px">${esc(an.resumen || '—')}</div>`;
+          if ((an.hallazgos || []).length) det += `<div class="hx-lab">Hallazgos</div>${li(an.hallazgos)}`;
+          if ((an.cuentas_o_fuentes_clave || []).length) det += `<div class="hx-lab">Cuentas y fuentes clave</div>` + li(an.cuentas_o_fuentes_clave.map(c => `${c.nombre} (${c.tipo || '—'})${c.nota ? ' — ' + c.nota : ''}`));
+          if ((an.narrativas_o_bulos || []).length) det += `<div class="hx-lab">Narrativas y posibles bulos</div>` + li(an.narrativas_o_bulos.map(n => `[${n.riesgo || '—'}] ${n.descripcion}${n.evidencia ? ' — ' + n.evidencia : ''}`));
+          if ((an.contradicciones_con_situacion || []).length) det += `<div class="hx-lab">Contradicciones con la situación vigente</div>${li(an.contradicciones_con_situacion)}`;
+          if (an.indicios_coordinacion) det += `<div class="hx-lab">Indicios de coordinación</div><div style="font-size:14px;margin:2px 0 8px">${esc(an.indicios_coordinacion)}</div>`;
+          if ((an.datos_propuestos || []).length) {
+            det += `<div class="hx-lab">Datos propuestos para Inteligencia (J2)</div>` + an.datos_propuestos.map((d, i) => {
+              const est = d.estado || 'pendiente';
+              return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0;${est !== 'pendiente' ? 'opacity:.6' : ''}">
+                <div style="font-size:14px">${esc(d.contenido)}</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:2px">Fuente citada: ${esc(d.fuente || '—')}${d.motivo ? ' · ' + esc(d.motivo) : ''}</div>
+                <div class="fx g8 ai" style="margin-top:6px">${est === 'pendiente'
+                  ? `<button class="btn btn-p btn-sm" onclick="_anRegistrar('${a.id}',${i})">Registrar en J2</button><button class="btn btn-gh btn-sm" onclick="_anMarcar('${a.id}',${i},'descartada')">Descartar</button>`
+                  : `<span class="bx bx-m">${esc(est)}${d.gestionado_por ? ' · ' + esc(d.gestionado_por) : ''}</span>`}</div></div>`;
+            }).join('');
+          }
+          if ((an.limitaciones || []).length) det += `<div class="hx-lab">Limitaciones</div>${li(an.limitaciones)}`;
+        } else {
+          det = '<div class="info-box">Pendiente de analizar.</div>';
+        }
+        return `<details style="margin:8px 0 0 10px;border-left:2px solid var(--border);padding-left:10px">
+          <summary style="cursor:pointer;font-size:14px">${esc(a.titulo)} · ${esc(a.timestamp)} · ${esc(a.operador || '—')} · <span class="bx bx-m">${esc(a.estado)}</span></summary>
+          <div style="margin-top:8px">${det}
+            <div class="fx g8 fw" style="margin-top:8px">
+              <button class="btn btn-gh btn-sm" onclick="_anVerOriginal('${a.id}')">📄 Ver original</button>
+              <button class="btn btn-gh btn-sm" onclick="_anAnalizar('${a.id}')">↻ ${an ? 'Re-analizar' : 'Analizar ahora'}</button>
+            </div></div></details>`;
+      }).join('') + '</details>';
+  }).join('');
+}
+
+function _anAnalizar(id) {
+  toast('Analizando el informe con la IA… puede tardar un minuto', 'info');
+  gas('analizarAnalisisExterno', id, () => { toast('Análisis completado', 'ok'); cargarAnalisisExternos(); }, () => cargarAnalisisExternos());
+}
+
+function _anMarcar(id, indice, estado) {
+  gas('marcarPropuestaAnalisis', { id_analisis: id, indice, estado, operador: APP.operador }, () => cargarAnalisisExternos());
+}
+
+function _anRegistrar(id, indice) {
+  const a = (APP._anList || []).find(x => x.id === id);
+  const d = a?.analisis?.datos_propuestos?.[indice];
+  if (!d) return;
+  abrirModalNuevoDato({ contenido: d.contenido, fuente: 'Análisis externo «' + a.titulo + '»' + (d.fuente ? ' — ' + d.fuente : '') });
+  const b = document.getElementById('m-ok');
+  const orig = b.onclick;
+  b.onclick = function (ev) {
+    orig.call(this, ev);
+    setTimeout(() => { if (!document.getElementById('modal-bd').classList.contains('open')) _anMarcar(id, indice, 'registrada'); }, 2500);
+  };
+}
+
+function _anVerOriginal(id) {
+  gas('getAnalisisExterno', id, res => {
+    abrirModal(res.titulo || 'Análisis original', `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Contenido tal como se subió (sin verificar).</div>
+      <pre style="white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;font-size:13px;line-height:1.5">${esc(res.contenido)}</pre>`,
+      '⬇ Descargar .md', 'btn-gh', () => _descargarTexto((res.archivo || 'analisis.md').replace(/[^\w.\- ]/g, '_'), res.contenido));
+  });
+}
+
+function abrirSubirAnalisis() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  abrirModal('Subir análisis externo', `
+    <div class="fgr">
+      <div class="fg full"><label>Tipo de análisis</label>
+        <select id="an-tipo">${_AN_TIPOS.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
+      <div class="fg full"><label>Título</label>
+        <input id="an-titulo" type="text" placeholder="Ej. Grok · actividad en X primeras 6 horas"></div>
+      <div class="fg full"><label>Archivo Markdown (.md)</label>
+        <input id="an-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onchange="_anFileElegido(this)">
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">Máximo ${_AN_MAX_CHARS.toLocaleString('es-ES')} caracteres. ARGOS lo guarda íntegro y lo analiza como información sin verificar.</div></div>
+    </div>`, 'Subir y analizar', 'btn-p', () => {
+    const f = document.getElementById('an-file').files[0];
+    if (!f) { toast('Elige un archivo', 'err'); return; }
+    const titulo = document.getElementById('an-titulo').value.trim() || f.name.replace(/\.[^.]+$/, '');
+    const tipo = document.getElementById('an-tipo').value;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const contenido = String(e.target.result || '');
+      if (contenido.trim().length < 50) { toast('El archivo está vacío o es demasiado corto', 'err'); return; }
+      if (contenido.length > _AN_MAX_CHARS) { toast('El archivo es demasiado grande (máx. ' + _AN_MAX_CHARS.toLocaleString('es-ES') + ' caracteres)', 'err'); return; }
+      cerrarModales();
+      toast('Subiendo el análisis…', 'info');
+      gas('subirAnalisisExterno', { id_incidente: APP.incActivo.id, tipo, titulo, nombre_archivo: f.name, contenido, operador: APP.operador }, res => {
+        toast('Análisis guardado. Lo estoy analizando…', 'ok');
+        cargarAnalisisExternos();
+        _anAnalizar(res.id);
+      }, null, 90000);
+    };
+    reader.onerror = () => toast('No se pudo leer el archivo', 'err');
+    reader.readAsText(f, 'UTF-8');
+  });
+}
+
+function _anFileElegido(inp) {
+  const f = inp.files[0], t = document.getElementById('an-titulo');
+  if (f && t && !t.value.trim()) t.value = f.name.replace(/\.[^.]+$/, '');
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
