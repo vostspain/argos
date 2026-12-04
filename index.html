@@ -1081,6 +1081,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
         <div style="font-size:13px;color:var(--muted);margin-bottom:10px">Descarga el prompt ya adaptado a este incidente, pásaselo a la IA externa y sube aquí el informe en Markdown. ARGOS lo analiza y lo trata siempre como información sin verificar.</div>
         <div class="fx g8 fw" style="margin-bottom:12px">
           <button class="btn btn-gh btn-sm" onclick="abrirDescargaPrompt('grok')">⬇ Prompt Grok (X)</button>
+          <button class="btn btn-gh btn-sm" onclick="abrirDescargaPrompt('bluesky')">⬇ Prompt Bluesky</button>
           <button class="btn btn-gh btn-sm" onclick="abrirDescargaPrompt('osint')">⬇ Prompt OSINT</button>
           <button class="btn btn-p btn-sm" onclick="abrirSubirAnalisis()">⬆ Subir análisis (.md)</button>
         </div>
@@ -4182,6 +4183,7 @@ function abrirModalNuevoDato(pre) {
       cal_dato:     _almDato
     }, res => {
       toast(`Dato registrado — Clasificación ${res.cal}${res.es_a1 ? ' (A1 — sin verificación requerida)' : ''}`, 'ok');
+      if (pre && typeof pre.alGuardar === 'function') { try { pre.alGuardar(res); } catch (_) {} }
       cerrarModales();
       cargarInteligencia();
     });
@@ -4382,6 +4384,7 @@ function toggleVincularFuente(idFuente, vinculada) {
     accion:       vinculada ? 'desvincular' : 'vincular'
   }, () => {
     toast(vinculada ? 'Fuente desvinculada' : 'Fuente vinculada al incidente', 'ok');
+    APP._bsHandles = null;
     // Recargar datos del incidente para actualizar Fuentes_IDs en APP.incs
     gas('getIncidentes', undefined, r => { APP.incs = r.data || []; });
     if (_tabFuentes === 'dir') filtrarFuentes();
@@ -4452,6 +4455,8 @@ function abrirBuscadorWebs() {
       <input id="bw-lugar" type="text" value="${esc(inc.Ubicacion || '')}" oninput="_bwRenderLinks()" placeholder="Ej. Murcia"></div>
     <div class="hx-lab" style="margin-top:12px">1 · Búsquedas en Google (se abren en otra pestaña)</div>
     <div id="bw-links" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:6px"></div>
+    <div class="hx-lab" style="margin-top:16px">🦋 Cuentas en Bluesky (búsqueda de personas e instituciones)</div>
+    <div id="bw-bsky" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:6px"></div>
     <div class="hx-lab" style="margin-top:16px">2 · Sugerencia de la IA</div>
     <div style="font-size:13px;color:var(--muted);margin:4px 0 8px">La IA propone organismos desde su conocimiento, sin consultar internet. Comprueba cada web antes de dar por buena la fuente.</div>
     <button class="btn btn-gh btn-sm" id="bw-btn-ia" onclick="_bwSugerir()">🤖 Sugerir organismos</button>
@@ -4465,6 +4470,11 @@ function _bwRenderLinks() {
   const box = document.getElementById('bw-links');
   if (!box) return;
   if (!lugar) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Escribe el lugar para ver las búsquedas.</div>'; return; }
+  const bb = document.getElementById('bw-bsky');
+  if (bb) bb.innerHTML = lugar ? _BW_TIPOS.map(([nombre, q]) => {
+    const url = 'https://bsky.app/search?q=' + encodeURIComponent(q + ' ' + lugar);
+    return `<a class="btn btn-gh btn-sm" style="justify-content:flex-start;text-decoration:none" href="${urlSegura(url)}" target="_blank" rel="noopener">🦋 ${esc(nombre)}</a>`;
+  }).join('') : '';
   box.innerHTML = _BW_TIPOS.map(([nombre, q]) => {
     const url = 'https://www.google.com/search?q=' + encodeURIComponent(q + ' ' + lugar + ' web oficial');
     return `<a class="btn btn-gh btn-sm" style="justify-content:flex-start;text-decoration:none" href="${urlSegura(url)}" target="_blank" rel="noopener">↗ ${esc(nombre)}</a>`;
@@ -4506,7 +4516,7 @@ function _bwAplicar() {
   const fin = () => {
     toast(ok + ' fuente(s) vinculada(s) al incidente', ok ? 'ok' : 'err');
     cerrarModales();
-    _todasFuentes = [];
+    _todasFuentes = []; APP._bsHandles = null;
     gas('getIncidentes', undefined, r => { APP.incs = r.data || []; cambiarTabFuentes(_tabFuentes); });
   };
   const sig = () => {
@@ -4727,7 +4737,7 @@ function _monCopiar(id, btn) {
   });
 }
 
-function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir }) {
+function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles }) {
   variantes = Array.isArray(variantes) ? variantes : [];
   vectores  = Array.isArray(vectores)  ? vectores  : [];
   excluir   = Array.isArray(excluir)   ? excluir   : [];
@@ -4744,6 +4754,25 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir }) {
   const gurl = q => `https://www.google.com/search?q=${encodeURIComponent(q)}`;
   const xurl = q => `https://twitter.com/search?q=${encodeURIComponent(q)}&f=live`;
 
+  // ── Bluesky: sin OR (cada consulta es una combinación). Operadores: "frase", #tag, from:, lang:, since:
+  const burl = q => `https://bsky.app/search?q=${encodeURIComponent(q)}`;
+  const hoy  = new Date().toISOString().slice(0, 10);
+  const bsky = [];
+  topos.slice(0, 3).forEach(t => bsky.push({ label: 'Topónimo: ' + t, query: `"${t}" lang:es`, tipo: 'nativa', url: burl(`"${t}" lang:es`) }));
+  bsky.push({ label: 'Solo desde hoy (' + hoy + ')', query: `"${t0}" lang:es since:${hoy}`, tipo: 'nativa', url: burl(`"${t0}" lang:es since:${hoy}`) });
+  vectores.slice(0, 5).forEach(v => {
+    const vt = String(v).trim();
+    const q = vt.startsWith('#') ? `${vt} "${t0}"` : `"${t0}" "${vt}"`;
+    bsky.push({ label: 'Rumorología: ' + vt, query: q, tipo: 'rumor', url: burl(q) });
+  });
+  (bsHandles || []).slice(0, 10).forEach(b => {
+    bsky.push({ label: 'Cuenta oficial vinculada: ' + b.org, query: `from:${b.h}`, tipo: 'cuenta', url: burl(`from:${b.h}`) });
+  });
+  ['protección civil', 'bomberos', 'ayuntamiento', '112 emergencias'].forEach(o => {
+    const q = `${o} ${t0}`;
+    bsky.push({ label: 'Descubrir cuentas en Bluesky: ' + o, query: q, tipo: 'descubrir', url: burl(q) });
+  });
+
   return {
     x: [
       {
@@ -4759,6 +4788,7 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir }) {
         url:   gurl(`site:twitter.com OR site:x.com (${topoGD})${vecGD}`)
       }
     ],
+    bluesky: bsky,
     facebook: [
       {
         label: 'Google Dork — Grupos de Facebook',
@@ -4818,21 +4848,30 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir }) {
   };
 }
 
-const _MON_ICON = { x: '𝕏', facebook: '🔵', instagram: '📸', telegram: '✈', tiktok: '🎵' };
-const _MON_NAME = { x: 'X / Twitter', facebook: 'Facebook', instagram: 'Instagram', telegram: 'Telegram', tiktok: 'TikTok' };
+const _MON_ICON = { x: '𝕏', bluesky: '🦋', facebook: '🔵', instagram: '📸', telegram: '✈', tiktok: '🎵' };
+const _MON_NAME = { x: 'X / Twitter', bluesky: 'Bluesky', facebook: 'Facebook', instagram: 'Instagram', telegram: 'Telegram', tiktok: 'TikTok' };
 
 // Dispara la generación de vectores OSINT cuando se crea o actualiza un incidente.
 // Llama a Claude (vía GAS) para obtener topónimos y vectores, luego construye
 // las queries algorítmicamente con _monGenerarQueries y guarda el resultado en APP._monVect.
 function _aplicarVectores(incId, res) {
   const inc = APP.incs?.find(i => i.ID_Incidente === incId) || {};
+  const hb = (APP._bsHandles && APP._bsHandles.incId === incId) ? APP._bsHandles.lista : null;
   const queries = _monGenerarQueries({
     ubi:       res.ubicacion || inc.Ubicacion || '',
     tipo:      res.tipo      || inc.Tipo      || '',
     variantes: res.toponimos || [],
     vectores:  res.vectores  || [],
-    excluir:   []
+    excluir:   [],
+    bsHandles: hb || []
   });
+  // Cuentas oficiales de Bluesky vinculadas al incidente: se cargan una vez y se rehace la tarjeta.
+  if (!hb) {
+    gas('getFuentesIncidente', incId, r => {
+      APP._bsHandles = { incId, lista: (r.data || []).filter(f => f.Bluesky_Handle).map(f => ({ h: String(f.Bluesky_Handle).replace(/^@/, '').trim(), org: f.Organismo })) };
+      if (APP._monVect?.incId === incId) _aplicarVectores(incId, res);
+    }, () => { APP._bsHandles = { incId, lista: [] }; });
+  }
   APP._monVect = { incId, toponimos: res.toponimos || [], vectores: res.vectores || [], queries };
   if (APP.incActivo?.id === incId) _refrescarVectoresCard();
 }
@@ -4926,12 +4965,13 @@ function _renderVectoresCard({ toponimos, vectores, queries }) {
     <div class="hx-chips">${(vectores || []).map(v => `<span class="hx-chip" style="background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.25);color:var(--red)">${esc(v)}</span>`).join('')}</div>
   </div>`;
 
-  const plats = ['x', 'facebook', 'instagram', 'telegram', 'tiktok'].filter(p => (queries?.[p] || []).length);
+  const plats = ['x', 'bluesky', 'facebook', 'instagram', 'telegram', 'tiktok'].filter(p => (queries?.[p] || []).length);
   html += `<div class="hx-lab">Consultas por red social</div>
     <div class="mon-tabs">${plats.map(p => `<button class="mon-tab" id="mon-tab-${p}" onclick="_monTogglePlat('${p}')">${_MON_ICON[p] || '🔍'} ${_MON_NAME[p] || p}<span class="mon-n">${queries[p].length}</span></button>`).join('')}</div>`;
 
   plats.forEach(plat => {
     html += `<div class="mon-plat" id="mon-pane-${plat}" style="display:none"><div class="mon-plat-hd">${_MON_ICON[plat] || '🔍'} ${_MON_NAME[plat] || plat}</div>`;
+    if (plat === 'bluesky') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Para <strong>Deck Blue</strong>: añade una columna de búsqueda y pega la consulta con «Copiar». Deck Blue puede no admitir todos los filtros (<code>since:</code>, <code>lang:</code>); si no los reconoce, usa «Abrir» (bsky.app). Las consultas «Descubrir cuentas» sirven para encontrar instituciones que ya estén en Bluesky; mira la pestaña «Personas» de los resultados.</div>`;
     queries[plat].forEach((item, idx) => {
       const qid = `osintq-${plat}-${idx}`;
       html += `<div>
@@ -4970,8 +5010,9 @@ function _monTogglePlat(plat) {
 // ═══ ANÁLISIS EXTERNOS (Grok / OSINT) ═══════════════════════
 const _PROMPT_ENLACES = '\n\nREQUISITO DE ENLACES (obligatorio): junto a cada dato, cuenta, publicación o fuente que menciones en CUALQUIER apartado, incluye el enlace directo y completo (URL con https://), no solo en la lista final. Si no consigues el enlace de algo, indícalo expresamente como «sin enlace» en lugar de omitirlo. No construyas ni adivines URLs.';
 const _PROMPT_GROK  = "Investiga en X el suceso {{SUCESO}}.\nRealiza el análisis de forma sistemática y basándote solo en datos públicos visibles, con estas condiciones:\n- Ventana temporal: {{VENTANA}}.\n- Idioma y geolocalización aproximada: {{IDIOMA_GEO}}.\n1. Identifica las cuentas oficiales o institucionales relacionadas (gobiernos, cuerpos de seguridad, protección civil, ayuntamientos, medios públicos, organizaciones afectadas…). Indica su usuario, número de seguidores y el tipo de información que están publicando.\n2. Detecta los hashtags principales asociados al suceso. Ordena los que más volumen e interacción (likes, reposts, respuestas) están generando en la ventana temporal indicada.\n3. Busca mensajes idénticos o casi idénticos (mismo texto literal) publicados por distintas cuentas. Lista esas cuentas, el texto exacto y el volumen aproximado de repeticiones.\n4. Señala los usuarios o cuentas que más interacción están generando (más likes, reposts o respuestas) sobre el tema, diferenciando si son cuentas verificadas, medios, influencers o cuentas ordinarias. Indica también qué cuentas están amplificando más un mensaje concreto (quién lo está reposteando con mayor frecuencia).\n5. Analiza si hay indicios de actividad coordinada o de alto volumen en poco tiempo (muchas publicaciones similares desde cuentas recientes, con pocos seguidores, patrones de publicación muy seguidos, etc.). Describe los patrones observables sin afirmar que sean bots de forma definitiva.\n6. Resume la cronología básica de lo que se está publicando (primeras menciones relevantes, picos de actividad, mensajes que más se están amplificando) y describe la evolución del volumen: si la actividad está subiendo, estabilizándose o bajando.\n7. Compara lo que se está difundiendo en X con la información oficial disponible fuera de la plataforma (comunicados de Protección Civil, 112, Ministerio del Interior, AEMET, autoridades locales u otras fuentes institucionales). Destaca coincidencias, diferencias o información que esté siendo contradicha o matizada por esas fuentes.\n8. Identifica publicaciones ofensivas o con insultos relacionados con el suceso, así como mensajes que difunden información no confirmada o contradicha por fuentes oficiales. Indica el tipo de contenido (insultos, acusaciones sin base, datos incorrectos, etc.), las cuentas que más los publican o amplifican y, cuando sea posible, el volumen aproximado de interacción que generan.\n9. Incluye al final una lista con todas las fuentes consultadas (tanto en X como fuera de la plataforma), indicando el enlace o identificador correspondiente de cada una, para poder comprobar la información.\nPresenta los resultados de forma clara, separada por apartados, con ejemplos concretos de publicaciones o usuarios cuando sea relevante.\n\nCrea un archivo en formato MD del análisis para poder descargarlo.";
+const _PROMPT_BSKY  = "Investiga en Bluesky el suceso {{SUCESO}}.\nRealiza el análisis de forma sistemática y basándote solo en datos públicos visibles, con estas condiciones:\n- Ventana temporal: {{VENTANA}}.\n- Idioma y geolocalización aproximada: {{IDIOMA_GEO}}.\n\nMÉTODO: usa la búsqueda de Bluesky (bsky.app/search o su buscador público) con operadores: frases entre comillas, #hashtags, from:usuario, mentions:usuario, lang:es, since:AAAA-MM-DD, until:AAAA-MM-DD y domain:dominio.com. Si no puedes acceder a la búsqueda de Bluesky (por ejemplo, porque exige iniciar sesión), indícalo expresamente al principio del informe, explica qué has podido consultar en su lugar y no rellenes datos que no hayas visto. Para cada publicación que cites, usa el enlace con el formato https://bsky.app/profile/USUARIO/post/ID.\n\n1. Identifica las cuentas oficiales o institucionales relacionadas que están en Bluesky (gobiernos, cuerpos de seguridad, protección civil, bomberos, ayuntamientos, medios públicos, organizaciones afectadas…). Indica su handle (muchas usan su propio dominio, por ejemplo @organismo.gob.es, lo que sirve de verificación), número de seguidores y el tipo de información que publican. Señala también qué instituciones esperarías encontrar y no has localizado en Bluesky.\n2. Detecta los hashtags principales asociados al suceso. Ordena los que más volumen e interacción (me gusta, reposts, respuestas, citas) están generando en la ventana temporal indicada.\n3. Busca mensajes idénticos o casi idénticos (mismo texto literal) publicados por distintas cuentas. Lista esas cuentas, el texto exacto y el volumen aproximado de repeticiones.\n4. Señala los usuarios o cuentas que más interacción están generando sobre el tema, diferenciando entre cuentas institucionales, medios (muchos usan su dominio como handle), periodistas, divulgadores y cuentas ordinarias. Indica también qué cuentas están amplificando más un mensaje concreto.\n5. Analiza si hay indicios de actividad coordinada o de alto volumen en poco tiempo (muchas publicaciones similares desde cuentas recientes, con pocos seguidores, patrones de publicación muy seguidos, etc.). Describe los patrones observables sin afirmar que sean bots de forma definitiva.\n6. Resume la cronología básica de lo que se está publicando (primeras menciones relevantes, picos de actividad, mensajes que más se amplifican) y describe la evolución del volumen: si la actividad sube, se estabiliza o baja.\n7. Compara lo que se está difundiendo en Bluesky con la información oficial disponible fuera de la plataforma (comunicados de Protección Civil, 112, Ministerio del Interior, AEMET, autoridades locales u otras fuentes institucionales). Destaca coincidencias, diferencias o información contradicha o matizada por esas fuentes.\n8. Identifica publicaciones ofensivas o con insultos relacionados con el suceso, así como mensajes que difunden información no confirmada o contradicha por fuentes oficiales. Indica el tipo de contenido, las cuentas que más los publican o amplifican y, cuando sea posible, el volumen aproximado de interacción.\n9. Indica si el tema circula por feeds personalizados, listas o starter packs de Bluesky, y cuáles (nombre, creador y enlace), si los hay.\n10. Incluye al final una lista con todas las fuentes consultadas (dentro y fuera de Bluesky), con el enlace o identificador de cada una, para poder comprobar la información.\nPresenta los resultados de forma clara, separada por apartados, con ejemplos concretos de publicaciones o usuarios cuando sea relevante.\n\nCrea un archivo en formato MD del análisis para poder descargarlo.";
 const _PROMPT_OSINT = "Act like an expert OSINT analyst, especializado en inteligencia de fuentes abiertas, investigación digital, monitorización de medios, verificación de información y detección de desinformación.\n\nOBJETIVO\n\nInvestiga exhaustivamente el siguiente suceso mediante Google y fuentes abiertas de Internet, excluyendo completamente X (Twitter), sus publicaciones, perfiles y réplicas directas.\n\nPARÁMETROS DE INVESTIGACIÓN\n\n- Suceso: {{SUCESO}}.\n- Ventana temporal: {{VENTANA}}.\n- Ámbito geográfico: {{AMBITO}}.\n- Idioma prioritario: {{IDIOMA}}.\n\nMETODOLOGÍA DE BÚSQUEDA\n\nUtiliza Google, Google News y operadores avanzados de búsqueda cuando estén disponibles: site:, before:, after:, intitle:, comillas y exclusiones de dominios. Si Google no está disponible, utiliza el buscador web accesible e indícalo expresamente.\n\nConsulta prensa nacional, regional y local, agencias de noticias, medios digitales, blogs, foros públicos, organismos oficiales, servicios de emergencias, asociaciones, publicaciones especializadas y otras fuentes abiertas relevantes.\n\nRealiza búsquedas sucesivas utilizando sinónimos, variantes geográficas, palabras clave y expresiones relacionadas. Abre las fuentes originales y contrasta sus contenidos.\n\nESTRUCTURA DEL INFORME\n\n1. Resumen ejecutivo: principales hallazgos, situación actual y conclusiones relevantes.\n\n2. Fuentes institucionales: organismos implicados, comunicados, declaraciones oficiales y enlaces.\n\n3. Cobertura mediática: medios, autores, titulares, palabras clave, narrativas predominantes y alcance o interacción cuando existan métricas públicas.\n\n4. Contenidos repetidos: identifica titulares, artículos y mensajes idénticos o similares, posibles fuentes originales, republicaciones y número de coincidencias observadas.\n\n5. Difusión y amplificación: identifica medios, blogs, organizaciones y dominios que más publicaciones generan o amplifican determinadas narrativas.\n\n6. Posible actividad coordinada: analiza simultaneidad, similitud textual, publicación masiva y patrones de republicación. Distingue sindicación periodística legítima de posibles campañas coordinadas, sin formular acusaciones infundadas.\n\n7. Cronología: diferencia fecha del acontecimiento, publicación y actualización. Identifica primeras menciones, picos y evolución de la cobertura observada.\n\n8. Contraste informativo: compara versiones mediáticas con fuentes oficiales, señalando coincidencias, contradicciones, rectificaciones e incertidumbres.\n\n9. Desinformación y contenido ofensivo: identifica rumores, bulos, insultos, acusaciones sin pruebas y titulares engañosos, aportando ejemplos verificables.\n\n10. Fuentes: incluye título, autor, medio, fecha, URL directa y fiabilidad justificada.\n\nREQUISITOS\n\n- Diferencia hechos confirmados, afirmaciones no verificadas e hipótesis.\n- Cita cada hallazgo relevante.\n- No inventes métricas ni extrapoles resultados al conjunto de Internet.\n- Explicita limitaciones, cobertura y metodología.\n- Excluye x.com y twitter.com.\n- Utiliza tablas comparativas y conclusiones objetivas.\n\nENTREGABLE\n\nPresenta el informe completo en español y genera un archivo Markdown (.md) descargable con todos los resultados, tablas, referencias y enlaces.\n\nTake a deep breath and work on this problem step-by-step.";
-const _AN_TIPOS = ['Grok / X', 'OSINT general', 'Otro'];
+const _AN_TIPOS = ['Grok / X', 'Bluesky', 'OSINT general', 'Otro'];
 const _AN_MAX_CHARS = 150000;
 
 function _descargarTexto(nombre, texto, mime) {
@@ -4992,7 +5033,7 @@ function abrirDescargaPrompt(tipo) {
   const inc = APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id) || {};
   const ahora = new Date().toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const suceso = [inc.Tipo, inc.Nombre].filter(Boolean).join(' — ') + (inc.Ubicacion ? ', en ' + inc.Ubicacion : '') + (inc.Timestamp ? ', iniciado el ' + inc.Timestamp : '');
-  abrirModal(tipo === 'grok' ? 'Prompt para Grok (X)' : 'Prompt para análisis OSINT', `
+  abrirModal(tipo === 'grok' ? 'Prompt para Grok (X)' : tipo === 'bluesky' ? 'Prompt para el análisis de Bluesky' : 'Prompt para análisis OSINT', `
     <div class="info-box" style="margin-bottom:10px">Rellenado con los datos del incidente. Ajusta lo que haga falta antes de descargar.</div>
     <div class="fgr">
       <div class="fg full"><label>Suceso</label><textarea id="pr-suceso" rows="3">${esc(suceso)}</textarea></div>
@@ -5010,14 +5051,14 @@ function abrirDescargaPrompt(tipo) {
       '{{IDIOMA_GEO}}': 'principalmente en ' + v('pr-idioma') + ' y ' + v('pr-ambito')
     };
     if (!rellenos['{{SUCESO}}']) { toast('Describe el suceso', 'err'); return; }
-    let txt = (tipo === 'grok' ? _PROMPT_GROK : _PROMPT_OSINT) + _PROMPT_ENLACES;
+    let txt = (tipo === 'grok' ? _PROMPT_GROK : tipo === 'bluesky' ? _PROMPT_BSKY : _PROMPT_OSINT) + _PROMPT_ENLACES;
     Object.keys(rellenos).forEach(k => { txt = txt.split(k).join(rellenos[k]); });
     if (document.getElementById('pr-ctx')?.checked) {
       txt += '\n\n---\nCONTEXTO CONOCIDO DEL INCIDENTE (solo para orientar la búsqueda; no lo des por confirmado)\n' +
         '- Nombre: ' + (inc.Nombre || '—') + '\n- Tipo: ' + (inc.Tipo || '—') + '\n- Ubicación: ' + (inc.Ubicacion || '—') +
         '\n- Gravedad: ' + (inc.Gravedad || '—') + '\n- Situación vigente: ' + String(inc.Situacion || '—').slice(0, 800) + '\n';
     }
-    _descargarTexto('Prompt_' + (tipo === 'grok' ? 'Grok' : 'OSINT') + '_' + _slug(inc.Nombre) + '.md', txt);
+    _descargarTexto('Prompt_' + (tipo === 'grok' ? 'Grok' : tipo === 'bluesky' ? 'Bluesky' : 'OSINT') + '_' + _slug(inc.Nombre) + '.md', txt);
     toast('Prompt descargado', 'ok');
     cerrarModales();
   });
@@ -5060,12 +5101,14 @@ function _renderAnalisis() {
           if ((an.datos_propuestos || []).length) {
             det += `<div class="hx-lab">Datos propuestos para Inteligencia (J2)</div>` + an.datos_propuestos.map((d, i) => {
               const est = d.estado || 'pendiente';
-              return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0;${est !== 'pendiente' ? 'opacity:.6' : ''}">
+              const reg = est === 'registrada', desc = est === 'descartada';
+              return `<div style="border:1px solid ${reg ? '#6EE7B7' : 'var(--border)'};${reg ? 'background:#ECFDF5;' : ''}border-radius:6px;padding:8px;margin:6px 0;${desc ? 'opacity:.55' : ''}">
                 <div style="font-size:14px">${esc(d.contenido)}</div>
                 <div style="font-size:12px;color:var(--muted);margin-top:2px">Fuente citada: ${esc(d.fuente || '—')}${d.motivo ? ' · ' + esc(d.motivo) : ''}${lk(d.enlaces)}</div>
                 <div class="fx g8 ai" style="margin-top:6px">${est === 'pendiente'
                   ? `<button class="btn btn-p btn-sm" onclick="_anRegistrar('${a.id}',${i})">Registrar en J2</button><button class="btn btn-gh btn-sm" onclick="_anMarcar('${a.id}',${i},'descartada')">Descartar</button>`
-                  : `<span class="bx bx-m">${esc(est)}${d.gestionado_por ? ' · ' + esc(d.gestionado_por) : ''}</span>`}</div></div>`;
+                  : `<span style="${reg ? 'background:#D1FAE5;color:#065F46;border:1px solid #6EE7B7;' : ''}border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700">${reg ? '✓ Enviado a J2' : 'Descartado'}${d.id_dato ? ' · ' + esc(d.id_dato) : ''}${d.gestionado_por ? ' · ' + esc(d.gestionado_por) : ''}${d.gestionado ? ' · ' + esc(d.gestionado) : ''}</span>
+                     <button class="btn btn-gh btn-sm" onclick="_anMarcar('${a.id}',${i},'pendiente')" title="Solo si se registró por error o hay que repetirlo">↺ Deshacer marca</button>`}</div></div>`;
             }).join('');
           }
           if ((an.enlaces_documento || []).length) {
@@ -5079,8 +5122,13 @@ function _renderAnalisis() {
         } else {
           det = '<div class="info-box">Pendiente de analizar.</div>';
         }
-        return `<details style="margin:8px 0 0 10px;border-left:2px solid var(--border);padding-left:10px">
-          <summary style="cursor:pointer;font-size:14px">${esc(a.titulo)} · ${esc(a.timestamp)} · ${esc(a.operador || '—')} · <span class="bx bx-m">${esc(a.estado)}</span></summary>
+        const hecho = /^Analizado/.test(a.estado || '');
+        const nProp = (an?.datos_propuestos || []).length, nReg = (an?.datos_propuestos || []).filter(d => d.estado === 'registrada').length;
+        const badgeEst = hecho
+          ? `<span style="background:#D1FAE5;color:#065F46;border:1px solid #6EE7B7;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700">✓ ${esc(a.estado)}</span>`
+          : `<span style="background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700">⏳ ${esc(a.estado)}</span>`;
+        return `<details style="margin:8px 0 0 10px;border-left:4px solid ${hecho ? '#10B981' : '#F59E0B'};padding-left:10px;${hecho ? 'background:rgba(16,185,129,.05);' : ''}">
+          <summary style="cursor:pointer;font-size:14px">${hecho ? '✅ ' : ''}${esc(a.titulo)} · ${esc(a.timestamp)} · ${esc(a.operador || '—')} · ${badgeEst}${nProp ? ` <span style="font-size:12px;color:var(--muted)">· ${nReg}/${nProp} datos en J2</span>` : ''}</summary>
           <div style="margin-top:8px">${det}
             <div class="fx g8 fw" style="margin-top:8px">
               <button class="btn btn-gh btn-sm" onclick="_anVerOriginal('${a.id}')">📄 Ver original</button>
@@ -5095,21 +5143,21 @@ function _anAnalizar(id) {
   gas('analizarAnalisisExterno', id, () => { toast('Análisis completado', 'ok'); cargarAnalisisExternos(); }, () => cargarAnalisisExternos());
 }
 
-function _anMarcar(id, indice, estado) {
-  gas('marcarPropuestaAnalisis', { id_analisis: id, indice, estado, operador: APP.operador }, () => cargarAnalisisExternos());
+function _anMarcar(id, indice, estado, idDato) {
+  gas('marcarPropuestaAnalisis', { id_analisis: id, indice, estado, operador: APP.operador, id_dato: idDato || '' }, () => cargarAnalisisExternos());
 }
 
 function _anRegistrar(id, indice) {
   const a = (APP._anList || []).find(x => x.id === id);
   const d = a?.analisis?.datos_propuestos?.[indice];
   if (!d) return;
-  abrirModalNuevoDato({ contenido: d.contenido, fuente: 'Análisis externo «' + a.titulo + '»' + (d.fuente ? ' — ' + d.fuente : '') });
-  const b = document.getElementById('m-ok');
-  const orig = b.onclick;
-  b.onclick = function (ev) {
-    orig.call(this, ev);
-    setTimeout(() => { if (!document.getElementById('modal-bd').classList.contains('open')) _anMarcar(id, indice, 'registrada'); }, 2500);
-  };
+  // El dato se marca como enviado solo cuando J2 confirma que lo ha guardado (alGuardar).
+  abrirModalNuevoDato({
+    contenido: d.contenido,
+    fuente: 'Análisis externo «' + a.titulo + '»' + (d.fuente ? ' — ' + d.fuente : ''),
+    enlace: (d.enlaces || [])[0] || '',
+    alGuardar: res => _anMarcar(id, indice, 'registrada', res && res.id)
+  });
 }
 
 function _anVerOriginal(id) {
