@@ -600,6 +600,10 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </button>
 
     <div class="sb-sec">Inteligencia</div>
+    <button class="nb" data-v="sitrep" onclick="irA('sitrep')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+      <span class="lbl">SITREP</span>
+    </button>
     <button class="nb" data-v="mapa" onclick="irA('mapa')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
       <span class="lbl">Mapa del incidente</span>
@@ -1192,6 +1196,16 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </div>
   </section>
 
+  <!-- ═══ SITREP DE INTELIGENCIA ═══ -->
+  <section class="view" id="view-sitrep">
+    <div class="sh"><div class="sh-title">SITREP de inteligencia</div></div>
+    <div id="sr-banner" class="info-box">Selecciona un incidente para gestionar sus SITREP.</div>
+    <div id="sr-panel" style="display:none">
+      <div id="sr-principal"><div id="sr-elegibles"></div><div id="sr-lista"></div></div>
+      <div id="sr-editor" style="display:none"></div>
+    </div>
+  </section>
+
   <!-- ═══ MAPA DEL INCIDENTE ═══ -->
   <section class="view" id="view-mapa">
     <div class="sh">
@@ -1742,7 +1756,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -1752,7 +1766,7 @@ function irA(v) {
   document.getElementById('view-' + v)?.classList.add('active');
   document.querySelector(`[data-v="${v}"]`)?.classList.add('active');
   document.getElementById('tb-title').textContent = TITULOS[v] || v;
-  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa'];
+  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep'];
   if (needsInc.includes(v)) {
     if (!APP.incActivo) mostrarSelectorInc(v);
     else cargarModulo(v);
@@ -1772,6 +1786,7 @@ function cargarModulo(v) {
   if (v === 'hipotesis')       cargarHipotesis();
   if (v === 'lecciones')       cargarLecciones();
   if (v === 'mapa')            cargarMapaInc();
+  if (v === 'sitrep')          cargarSitreps();
 }
 
 function mostrarSelectorInc(volver) {
@@ -1838,7 +1853,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -2882,6 +2897,7 @@ function renderNarrativas(nars) {
           ${generado && !publicado ? `<button class="btn btn-g btn-sm" onclick="marcarDesmentidoPublicado('${n.ID_Narrativa}')">
             ✓ Marcar desmentido como publicado
           </button>` : ''}
+          ${ncrs >= 4 && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="srDesdeNarrativa('${n.ID_Narrativa}')">📄 SITREP para autoridades</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -3492,6 +3508,7 @@ function _renderInforme(d) {
   const ftes = d.ftes || [];
   const anex = d.anex || [];
   const mapaEl = d.mapa || [];
+  const sitreps = d.sitreps || [];
   const e    = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const dur  = calcularDuracion(inc.Timestamp, inc.Fecha_Cierre || null);
 
@@ -3582,6 +3599,12 @@ ${sec('Mapa del incidente (' + mapaEl.length + ' elementos activos)',
         : m.clase==='punto' ? GEO.formatos(m.geo.lat,m.geo.lon).decimal+' · UTM '+GEO.formatos(m.geo.lat,m.geo.lon).utm
         : (m.geo.coords||[]).length+' vértices'),
       `<span class="mono">${e(m.fecha_hecho||m.timestamp)}</span>`, e(m.operador)]))
+)}
+
+${sec('SITREP de inteligencia (' + sitreps.length + ')',
+  tbl(['Referencia','Estado','Marcado','Destinatarios','Aprobado por','Envíos'],
+    sitreps.map(x=>[`<span class="mono">${e(x.Referencia)}</span>`, e(x.Estado), e(x.Marcado), e(x.Destinatarios), e((x.Aprobado_Por||'—')+(x.Aprobado_En?' · '+x.Aprobado_En:'')),
+      e(Number(x.Envios) ? x.Envios+' · último: '+x.Ultimo_Canal+' ('+x.Ultimo_Envio_Por+', '+x.Ultimo_Envio_En+')' : 'Sin envío registrado')]))
 )}
 
 ${sec('Análisis externos incorporados (' + anex.length + ')',
@@ -6149,6 +6172,185 @@ function mpiGuardar() {
   };
   sig();
 }
+
+// ═══ SITREP DE INTELIGENCIA ══════════════════════════════════
+const SR = { lista: [], nars: [], sel: null, traza: [] };
+const SR_MARCADOS = ['Difusión limitada', 'Uso interno', 'Sin marcado'];
+const SR_CANALES = ['Correo electrónico', 'WhatsApp', 'Mensaje directo en redes sociales', 'Teléfono', 'En persona', 'Otro'];
+const SR_BADGE = { 'Borrador': 'bx-a', 'Aprobado': 'bx-b', 'Enviado': 'bx-g', 'Anulado': 'bx-m' };
+
+function cargarSitreps() {
+  const ban = document.getElementById('sr-banner'), pan = document.getElementById('sr-panel');
+  if (!APP.incActivo) { ban.style.display = 'block'; pan.style.display = 'none'; return; }
+  ban.style.display = 'none'; pan.style.display = 'block';
+  if (SR.sel && SR.sel.ID_Incidente !== APP.incActivo.id) SR.sel = null;
+  gas('getNarrativas', APP.incActivo.id, rn => {
+    SR.nars = rn.data || [];
+    gas('getSitreps', APP.incActivo.id, rs => { SR.lista = rs.data || []; srRenderLista(); if (SR.sel) srAbrir(SR.sel.ID_Sitrep); });
+  });
+}
+
+function srRenderLista() {
+  document.getElementById('sr-editor').style.display = 'none';
+  document.getElementById('sr-principal').style.display = 'block';
+  const abiertos = {}; SR.lista.forEach(s => { if (s.Estado === 'Borrador' || s.Estado === 'Aprobado') abiertos[s.ID_Narrativa] = true; });
+  const enviados = {}; SR.lista.forEach(s => { if (s.Estado === 'Enviado') enviados[s.ID_Narrativa] = (enviados[s.ID_Narrativa] || 0) + 1; });
+  const elegibles = SR.nars.filter(n => Number(n.NCRS_Total) >= 4 && !abiertos[n.ID_Narrativa]);
+  const el = document.getElementById('sr-elegibles');
+  el.innerHTML = `<div class="hx-lab">Narrativas con NCRS ≥ 4 sin SITREP en curso (${elegibles.length})</div>` +
+    (elegibles.length ? elegibles.map(n => `<div class="alert-card rojo" style="margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="bx bx-r">NCRS ${esc(n.NCRS_Total)}</span><span class="bx bx-m">${esc(n.Plataforma || '')}</span>
+      <span style="flex:1;min-width:200px;font-size:14px">${esc(tc(n.Descripcion, 140))}</span>
+      <button class="btn btn-p btn-sm" onclick="srGenerar('${n.ID_Narrativa}')">${enviados[n.ID_Narrativa] ? 'Nuevo SITREP (actualización)' : '📄 Generar borrador con IA'}</button></div>`).join('')
+      : '<div style="font-size:13px;color:var(--muted);margin:6px 0">No hay narrativas pendientes de SITREP.</div>');
+  const l = document.getElementById('sr-lista');
+  const orden = [...SR.lista].reverse();
+  l.innerHTML = `<div class="hx-lab" style="margin-top:16px">SITREP del incidente (${orden.length})</div>` + (orden.length ? orden.map(s => `
+    <div class="alert-card" style="margin:6px 0;cursor:pointer;${s.Estado === 'Anulado' ? 'opacity:.55' : ''}" onclick="srAbrir('${s.ID_Sitrep}')">
+      <div class="fx ai g8 fw"><strong class="mono">${esc(s.Referencia)}</strong><span class="bx ${SR_BADGE[s.Estado] || 'bx-m'}">${esc(s.Estado)}</span>
+        <span class="bx bx-m">${esc(s.Marcado || '')}</span><span style="flex:1;font-size:14px;min-width:200px">${esc(tc(s.Asunto, 110))}</span>
+        <span style="font-size:12px;color:var(--muted)">${esc(s.Timestamp)}</span></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:3px">Para: ${esc(tc(s.Destinatarios, 80) === '—' ? 'sin indicar' : s.Destinatarios)}${Number(s.Envios) ? ' · envíos registrados: ' + s.Envios + ', el último por ' + esc(s.Ultimo_Canal) + ' (' + esc(s.Ultimo_Envio_Por) + ', ' + esc(s.Ultimo_Envio_En) + ')' : ''}</div>
+    </div>`).join('') : '<div style="font-size:13px;color:var(--muted);margin:6px 0">Aún no hay SITREP en este incidente.</div>');
+}
+
+function srGenerar(idNar) {
+  toast('Generando borrador con IA… puede tardar un minuto', 'info');
+  gas('generarBorradorSitrep', { id_narrativa: idNar, operador: APP.operador }, r => {
+    toast('Borrador creado: ' + r.referencia + '. Revísalo antes de aprobarlo.', 'ok');
+    gas('getSitreps', APP.incActivo.id, rs => { SR.lista = rs.data || []; srAbrir(r.id); });
+  }, e => { if (e && e.existente) srAbrir(e.existente); });
+}
+
+function srAbrir(id) {
+  const s = SR.lista.find(x => x.ID_Sitrep === id);
+  if (!s) { gas('getSitreps', APP.incActivo.id, rs => { SR.lista = rs.data || []; if (SR.lista.find(x => x.ID_Sitrep === id)) srAbrir(id); }); return; }
+  SR.sel = s;
+  document.getElementById('sr-principal').style.display = 'none';
+  const ed = document.getElementById('sr-editor'); ed.style.display = 'block';
+  const bor = s.Estado === 'Borrador', ro = bor ? '' : 'readonly disabled';
+  const campo = (k, lab, tipo, filas, ph) => tipo === 'ta'
+    ? `<div class="fg full"><label>${lab}</label><textarea id="sr-${k}" rows="${filas}" ${ro} placeholder="${esc(ph || '')}">${esc(s[k])}</textarea></div>`
+    : `<div class="fg"><label>${lab}</label><input id="sr-${k}" type="text" ${ro} value="${esc(s[k])}" placeholder="${esc(ph || '')}"></div>`;
+  ed.innerHTML = `
+    <div class="fx ai g8 fw" style="margin-bottom:10px"><button class="btn btn-gh btn-sm" onclick="srVolver()">← Volver</button>
+      <strong class="mono" style="font-size:16px">${esc(s.Referencia)}</strong><span class="bx ${SR_BADGE[s.Estado] || 'bx-m'}">${esc(s.Estado)}</span>
+      <span style="font-size:13px;color:var(--muted)">NCRS ${esc(s.NCRS)} · creado ${esc(s.Timestamp)} por ${esc(s.Operador)}</span></div>
+    ${bor ? '<div class="info-box" style="font-size:13px">Borrador redactado con IA a partir de los datos del incidente y de la narrativa. <strong>Revísalo y corrígelo</strong>: hasta que lo apruebes no se genera el PDF. Las evidencias salen de los enlaces ya registrados; no se inventan.</div>' : ''}
+    ${s.Estado === 'Anulado' ? `<div class="info-box" style="font-size:13px">Anulado por ${esc(s.Anulado_Por)} el ${esc(s.Anulado_En)}. Motivo: ${esc(s.Motivo_Anulacion)}</div>` : ''}
+    <div class="fgr">
+      <div class="fg full"><label>Para (destinatarios) *</label><input id="sr-Destinatarios" type="text" ${ro} value="${esc(s.Destinatarios)}" placeholder="Ej. Dirección General de Emergencias; Gabinete de prensa del Ayuntamiento…"></div>
+      <div class="fg"><label>Marcado de difusión</label><select id="sr-Marcado" ${ro}>${SR_MARCADOS.map(m => `<option${m === s.Marcado ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
+      ${campo('Confianza', 'Nivel de confianza', 'in', 0, 'Alta / Media / Baja — motivo')}
+      <div class="fg full"><label>Asunto *</label><input id="sr-Asunto" type="text" maxlength="200" ${ro} value="${esc(s.Asunto)}"></div>
+      ${campo('Resumen', '1. Resumen *', 'ta', 5)}
+      ${campo('Valoracion', '4. Valoración *', 'ta', 7)}
+      ${campo('Evidencias', '3. Evidencias y fuentes (una por línea, con su enlace)', 'ta', 5)}
+      ${campo('Recomendaciones', '5. Recomendaciones * (una por línea)', 'ta', 5)}
+      ${campo('Remitente', 'Remitente *', 'in', 0)}${campo('Cargo_Remitente', 'Cargo / organización', 'in', 0, 'Ej. VOST Spain — Coordinación')}
+      ${campo('Contacto', 'Contacto', 'in', 0, 'Teléfono o correo para dudas')}
+    </div>
+    <div class="fx g8 fw" style="margin:12px 0">
+      <button class="btn btn-gh" onclick="srVistaPrevia()">👁 Vista previa de la hoja</button>
+      ${bor ? `<button class="btn btn-gh" onclick="srGuardar(false)">💾 Guardar borrador</button><button class="btn btn-p" onclick="srAprobar()">✔ Aprobar y generar PDF</button>` : ''}
+      ${s.PDF_ID ? `<button class="btn btn-p" onclick="srDescargar()">⬇ Descargar PDF</button>${s.PDF_URL ? `<a class="btn btn-gh" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(s.PDF_URL)}">Abrir en Drive</a>` : ''}` : ''}
+      ${s.Estado === 'Aprobado' || s.Estado === 'Enviado' ? `<button class="btn btn-g" onclick="srEnvio()">📤 Registrar envío</button>` : ''}
+      ${s.Estado === 'Aprobado' ? `<button class="btn btn-gh" onclick="srReabrir()">↩ Reabrir a borrador</button>` : ''}
+      ${s.Estado !== 'Anulado' ? `<button class="btn btn-r" onclick="srAnular()">✕ Anular</button>` : ''}
+    </div>
+    <div class="hx-lab">Trazabilidad</div><div id="sr-traza" style="font-size:13px"></div>`;
+  srCargarTraza(id);
+}
+
+function srVolver() { SR.sel = null; srRenderLista(); }
+
+function srCargarTraza(id) {
+  gas('getTrazaSitrep', id, r => {
+    const box = document.getElementById('sr-traza'); if (!box) return;
+    const t = (r.data || []).slice().reverse();
+    box.innerHTML = t.length ? `<table style="width:100%;border-collapse:collapse;border:1px solid var(--border)">` + t.map(x =>
+      `<tr><td style="padding:4px 8px;white-space:nowrap;font-family:var(--mono);font-size:12px">${esc(x.Timestamp)}</td><td style="padding:4px 8px;white-space:nowrap">${esc(x.Operador)}</td><td style="padding:4px 8px"><strong>${esc(x.Accion)}</strong></td><td style="padding:4px 8px;color:var(--mid)">${esc(x.Detalle)}</td></tr>`).join('') + '</table>' : '<div style="color:var(--muted)">Sin registros.</div>';
+  });
+}
+
+function _srLeer() {
+  const o = { id: SR.sel.ID_Sitrep, operador: APP.operador };
+  ['Asunto', 'Marcado', 'Destinatarios', 'Resumen', 'Valoracion', 'Confianza', 'Evidencias', 'Recomendaciones', 'Remitente', 'Cargo_Remitente', 'Contacto'].forEach(k => { const e = document.getElementById('sr-' + k); if (e) o[k] = e.value; });
+  return o;
+}
+function _srRefrescar(id, fn) { gas('getSitreps', APP.incActivo.id, rs => { SR.lista = rs.data || []; srAbrir(id); if (fn) fn(); }); }
+
+function srGuardar(silencioso, despues) {
+  const o = _srLeer();
+  gas('guardarSitrep', o, r => { if (!silencioso) toast(r.cambios ? 'Borrador guardado' : 'Sin cambios', 'ok'); if (despues) despues(); else _srRefrescar(o.id); });
+}
+
+function srAprobar() {
+  const o = _srLeer();
+  abrirModal('Aprobar SITREP', `<p>Se generará el PDF con la hoja oficial y se guardará en Drive. Quedará registrado que lo aprueba <strong>${esc(APP.operador)}</strong>.</p>
+    <p style="font-size:13px;color:var(--muted)">Para: ${esc(o.Destinatarios || '— (falta)')} · Marcado: ${esc(o.Marcado)}</p>`, 'Aprobar y generar PDF', 'btn-p', () => {
+    cerrarModales(); toast('Generando PDF…', 'info');
+    srGuardar(true, () => gas('aprobarSitrep', { id: o.id, operador: APP.operador }, r => { toast('SITREP aprobado. PDF generado.', 'ok'); _srRefrescar(o.id); }, () => _srRefrescar(o.id), 90000));
+  });
+}
+
+function srVistaPrevia() {
+  const ver = () => gas('previsualizarSitrep', SR.sel.ID_Sitrep, r => {
+    abrirModal('Vista previa de la hoja', `<iframe id="sr-frame" style="width:100%;height:68vh;border:1px solid var(--border);background:#fff"></iframe>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">La paginación y los márgenes exactos los fija el PDF final.</div>`, 'Cerrar', 'btn-gh', cerrarModales);
+    document.getElementById('sr-frame').srcdoc = r.html;
+  });
+  if (SR.sel.Estado === 'Borrador') srGuardar(true, ver); else ver();
+}
+
+function srDescargar() {
+  gas('descargarPdfSitrep', SR.sel.ID_Sitrep, r => {
+    const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + r.base64; a.download = r.nombre; document.body.appendChild(a); a.click(); a.remove();
+  }, null, 90000);
+}
+
+function srReabrir() {
+  abrirModal('Reabrir a borrador', `<p>Se retira el PDF actual (queda en Drive marcado como sustituido) y podrás editar de nuevo.</p><div class="fg full"><label>Motivo *</label><input id="sr-mot" type="text" placeholder="Ej. Falta un destinatario"></div>`, 'Reabrir', 'btn-p', () => {
+    const m = document.getElementById('sr-mot').value.trim(); if (!m) { toast('Indica el motivo', 'err'); return; }
+    gas('reabrirSitrep', { id: SR.sel.ID_Sitrep, motivo: m, operador: APP.operador }, () => { cerrarModales(); toast('Reabierto', 'ok'); _srRefrescar(SR.sel.ID_Sitrep); });
+  });
+}
+
+function srAnular() {
+  abrirModal('Anular SITREP', `<p>No se borra: queda registrado quién lo anula y por qué.${SR.sel.Estado === 'Enviado' ? ' <strong>Este SITREP ya constaba como enviado.</strong>' : ''}</p><div class="fg full"><label>Motivo *</label><input id="sr-mot" type="text"></div>`, 'Anular', 'btn-r', () => {
+    const m = document.getElementById('sr-mot').value.trim(); if (!m) { toast('Indica el motivo', 'err'); return; }
+    gas('anularSitrep', { id: SR.sel.ID_Sitrep, motivo: m, operador: APP.operador }, () => { cerrarModales(); toast('Anulado', 'ok'); _srRefrescar(SR.sel.ID_Sitrep); });
+  });
+}
+
+function srEnvio() {
+  const s = SR.sel, ahora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  abrirModal('Registrar envío del SITREP', `
+    <div class="fg full"><label>¿Se ha enviado?</label>
+      <div class="fx g8"><label><input type="radio" name="sr-env" value="si" checked onchange="srEnvToggle()"> Sí, enviado</label><label><input type="radio" name="sr-env" value="no" onchange="srEnvToggle()"> No se ha enviado</label></div></div>
+    <div id="sr-env-si">
+      <div class="fg full"><label>Canal *</label><select id="sr-canal">${SR_CANALES.map(c => `<option>${c}</option>`).join('')}</select></div>
+      <div class="fg full"><label>Enviado por *</label><input id="sr-quien" type="text" value="${esc(APP.operador || '')}"></div>
+      <div class="fg full"><label>Fecha y hora del envío</label><input id="sr-fecha" type="datetime-local" value="${ahora}"></div>
+      <div class="fg full"><label>Destinatarios reales</label><input id="sr-dest" type="text" value="${esc(s.Destinatarios)}"></div>
+      <div class="fg full"><label>Referencia del envío <span style="font-weight:400;color:var(--muted)">(asunto del correo, nº de registro…)</span></label><input id="sr-refenv" type="text"></div>
+    </div>
+    <div class="fg full"><label id="sr-notas-lab">Notas (obligatorias si el canal es «Otro»)</label><input id="sr-notas" type="text"></div>`, 'Registrar', 'btn-p', () => {
+    const no = document.querySelector('input[name="sr-env"]:checked').value === 'no';
+    const fe = (document.getElementById('sr-fecha') || {}).value || '';
+    const d = no ? { enviado: false } : { enviado: true, canal: document.getElementById('sr-canal').value, enviado_por: document.getElementById('sr-quien').value.trim(),
+      fecha_envio: fe ? new Date(fe).toLocaleString('es-ES') : '', destinatarios: document.getElementById('sr-dest').value.trim(), referencia_envio: document.getElementById('sr-refenv').value.trim() };
+    Object.assign(d, { id: s.ID_Sitrep, operador: APP.operador, notas: document.getElementById('sr-notas').value.trim() });
+    gas('registrarEnvioSitrep', d, () => { cerrarModales(); toast(no ? 'Anotado: no enviado' : 'Envío registrado', 'ok'); _srRefrescar(s.ID_Sitrep); });
+  });
+}
+function srEnvToggle() {
+  const no = document.querySelector('input[name="sr-env"]:checked').value === 'no';
+  document.getElementById('sr-env-si').style.display = no ? 'none' : 'block';
+  document.getElementById('sr-notas-lab').textContent = no ? 'Motivo por el que no se ha enviado *' : 'Notas (obligatorias si el canal es «Otro»)';
+}
+
+function srDesdeNarrativa(idNar) { irA('sitrep'); setTimeout(() => srGenerar(idNar), 300); }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
 document.addEventListener('DOMContentLoaded', init);
