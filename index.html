@@ -5522,6 +5522,7 @@ function mpIniciarMapa() {
   MP.grupo = L.layerGroup().addTo(MP.map);
   MP.tmp = L.layerGroup().addTo(MP.map);
   MP.map.on('click', e => mpClickMapa(e.latlng));
+  MP.map.on('zoomend', mpEtiquetas);
   MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
 }
 
@@ -5562,12 +5563,14 @@ function _mpPopup(e) {
 function mpRender() {
   if (!MP.map) return;
   MP.grupo.clearLayers();
+  MP.etq = [];
   const bounds = [];
   const pf = _mpPosFicha(), inc = _mpInc();
   if (pf) {
     L.marker(pf, { icon: (typeof crearMarcadorSVG === 'function' ? crearMarcadorSVG(inc.Tipo, inc.Gravedad) : undefined), zIndexOffset: 1000 })
       .bindPopup(`<b>${esc(inc.Nombre || '')}</b><br>Posición actual registrada en la ficha del incidente.<br><span style="font-family:monospace;font-size:12px">${GEO.formatos(pf[0], pf[1]).decimal}<br>${GEO.formatos(pf[0], pf[1]).utm}</span>`)
       .bindTooltip('Posición actual', { permanent: true, direction: 'bottom', offset: [0, 4], className: 'mp-tt' }).addTo(MP.grupo);
+    MP.etq.push({ capa: MP.grupo.getLayers().slice(-1)[0], tipo: 'punto' });
     bounds.push(pf);
   }
   const visibles = MP.datos.filter(e => e.estado !== 'Retirado' || MP.verRetirados);
@@ -5596,7 +5599,7 @@ function mpRender() {
       capa.bindTooltip(`${e.nombre} · ${GEO.fmtDist(l)}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
       bounds.push(...e.geo.coords);
     }
-    if (capa) { capa.bindPopup(_mpPopup(e)); capa.addTo(MP.grupo); }
+    if (capa) { capa.bindPopup(_mpPopup(e)); capa.addTo(MP.grupo); if (!ret) MP.etq.push({ capa, tipo: e.clase, radio: e.radio_m }); }
   });
 
   if (rec.length >= 2) {
@@ -5607,10 +5610,25 @@ function mpRender() {
       .bindPopup('<b>Recorrido del incidente</b><br>' + rec.map((e, i) => `${i + 1}. ${esc(e.nombre)} (${esc(e.categoria)}) · ${esc(_mpFechaLegible(e.fecha_hecho))}` + (i ? ` · +${GEO.fmtDist(GEO.distancia(ptsRec[i - 1], ptsRec[i]))}` : '')).join('<br>') + '<br><b>Distancia total: ' + GEO.fmtDist(total) + '</b>')
       .addTo(MP.grupo);
   }
+  mpEtiquetas();
   if (!MP.centrado && bounds.length) {
     if (bounds.length === 1) MP.map.setView(bounds[0], 12); else MP.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
     MP.centrado = true;
   }
+}
+
+// Las etiquetas se muestran solo cuando hay sitio: al alejar el zoom se ocultan las que se solaparían (siguen visibles al pasar el ratón).
+function mpEtiquetas() {
+  if (!MP.map || !MP.etq) return;
+  const z = MP.map.getZoom();
+  MP.etq.forEach(x => {
+    const t = x.capa.getTooltip && x.capa.getTooltip(); const el = t && t.getElement && t.getElement(); if (!el) return;
+    let ver = true;
+    if (x.tipo === 'punto') ver = z >= 10;
+    else if (x.tipo === 'circulo') { const c = x.capa.getLatLng(); const mpp = 40075016.686 * Math.cos(c.lat * Math.PI / 180) / (256 * Math.pow(2, z)); ver = (x.radio / mpp) > 40; }
+    else { const b = x.capa.getBounds(); const a = MP.map.latLngToContainerPoint(b.getNorthWest()), d = MP.map.latLngToContainerPoint(b.getSouthEast()); ver = Math.max(Math.abs(d.x - a.x), Math.abs(d.y - a.y)) > (x.tipo === 'linea' ? 120 : 90); }
+    el.style.display = ver ? '' : 'none';
+  });
 }
 
 function mpCentrar(id) {
