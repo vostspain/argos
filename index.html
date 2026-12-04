@@ -362,6 +362,14 @@ input[type=range]{flex:1;accent-color:var(--primary)}
 .admin-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:rgba(167,139,250,.15);color:#A78BFA}
 
 /* ── MAPA LEAFLET ── */
+/* Mapa del incidente */
+.mp-wrap{display:grid;grid-template-columns:360px 1fr;gap:12px;height:calc(100vh - 175px);min-height:600px}
+.mp-side{overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:12px}
+.mp-mapbox{position:relative;border:1px solid var(--border);border-radius:var(--rl);overflow:hidden}
+#mapa-inc{position:absolute;inset:0}
+.mp-cursor{position:absolute;left:8px;bottom:8px;z-index:1000;background:rgba(255,255,255,.9);font:12px var(--mono);padding:2px 6px;border-radius:4px;pointer-events:none}
+.mp-tt{background:rgba(255,255,255,.92);border:1px solid #94A3B8;font-size:12px;font-weight:600;padding:1px 5px;box-shadow:none}
+@media(max-width:1000px){.mp-wrap{grid-template-columns:1fr;height:auto}.mp-mapbox{height:65vh}}
 #mapa-dashboard{height:280px;border-radius:var(--rl);overflow:hidden;border:1px solid var(--border)}
 #mapa-mini{height:280px;border-radius:var(--r);overflow:hidden;border:1.5px solid var(--border);margin-top:8px}
 .leaflet-popup-content-wrapper{font-family:var(--sans);font-size:14px;border-radius:8px!important;box-shadow:0 4px 16px rgba(0,0,0,.15)!important}
@@ -592,6 +600,10 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </button>
 
     <div class="sb-sec">Inteligencia</div>
+    <button class="nb" data-v="mapa" onclick="irA('mapa')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span class="lbl">Mapa del incidente</span>
+    </button>
     <button class="nb" data-v="inteligencia" onclick="irA('inteligencia')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
       <span class="lbl">J2 Inteligencia</span>
@@ -685,7 +697,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
       <div class="card dash-card">
         <div class="card-title">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7.5L14.5 2z"/></svg>
-          Incidentes recientes
+          Incidentes abiertos
         </div>
         <div class="tw"><table>
           <thead><tr><th>ID</th><th>Nombre</th><th>Gravedad</th><th>Estado</th></tr></thead>
@@ -714,10 +726,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
           Mapa de incidentes
         </span>
-        <label class="fx ai g8" style="font-size:14px;font-weight:500;cursor:pointer">
-          <input type="checkbox" id="map-show-closed" onchange="actualizarMapaDashboard()">
-          Ver cerrados
-        </label>
+        <span style="font-size:13px;color:var(--muted)">Solo incidentes abiertos · el histórico está en «Incidentes»</span>
       </div>
       <div id="mapa-dashboard"></div>
     </div>
@@ -1183,6 +1192,37 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </div>
   </section>
 
+  <!-- ═══ MAPA DEL INCIDENTE ═══ -->
+  <section class="view" id="view-mapa">
+    <div class="sh">
+      <div class="sh-title">Mapa del incidente <span id="mp-titulo" style="font-weight:400;color:var(--muted);font-size:15px;margin-left:8px"></span></div>
+      <div class="fx ai g8 fw">
+        <button class="btn btn-gh" onclick="mpAbrirConversor()">🧭 Conversor de coordenadas</button>
+        <button class="btn btn-gh" onclick="mpExportarKML()">⬇ KML</button>
+        <button class="btn btn-gh" onclick="mpExportarGeoJSON()">⬇ GeoJSON</button>
+        <button class="btn btn-gh" onclick="mpGuiaExportar()">❓ My Maps / CNIG</button>
+      </div>
+    </div>
+    <div id="mp-banner" class="info-box">Selecciona un incidente para ver y editar su mapa.</div>
+    <div id="mp-panel" style="display:none">
+      <div id="mp-btn-cerrado" class="info-box" style="display:none">Incidente cerrado: el mapa es de solo lectura.</div>
+      <div class="mp-wrap">
+        <div class="mp-side">
+          <div id="mp-tools" class="fx g8 fw">
+            <button class="btn btn-p btn-sm" onclick="mpNuevo('punto')">📍 Punto</button>
+            <button class="btn btn-p btn-sm" onclick="mpNuevo('circulo')">⭕ Círculo / radio</button>
+            <button class="btn btn-p btn-sm" onclick="mpNuevo('poligono')">⬠ Polígono</button>
+            <button class="btn btn-p btn-sm" onclick="mpNuevo('linea')">➖ Línea</button>
+          </div>
+          <div id="mp-form"></div>
+          <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 0"><input type="checkbox" onchange="mpToggleRetirados(this)"> Ver elementos retirados</label>
+          <div id="mp-lista" style="margin-top:6px"></div>
+        </div>
+        <div class="mp-mapbox"><div id="mapa-inc"></div><div id="mp-cursor" class="mp-cursor"></div></div>
+      </div>
+    </div>
+  </section>
+
   </main>
 </div>
 
@@ -1554,6 +1594,7 @@ function renderizarMarcadores(incs) {
       <div style="font-size:12px;color:#9CA3AF;margin-top:4px;font-family:monospace">${inc.ID_Incidente}</div>
       ${inc.Ubicacion ? '<div style="font-size:13px;color:#4A5568;margin-top:3px">📍 '+inc.Ubicacion+'</div>' : ''}
       <button onclick="abrirIncDesdeMap('${inc.ID_Incidente}')" style="margin-top:8px;background:#0ea5e9;color:#fff;border:none;border-radius:4px;padding:4px 12px;font-size:13px;cursor:pointer;width:100%">Abrir incidente →</button>
+      <button onclick="abrirMapaDesdeDash('${inc.ID_Incidente}')" style="margin-top:6px;background:#fff;color:#0F3460;border:1px solid #0F3460;border-radius:4px;padding:4px 12px;font-size:13px;cursor:pointer;width:100%">🗺 Mapa del incidente</button>
     </div>`);
     marker.addTo(_mapaDash);
   });
@@ -1576,7 +1617,7 @@ function inicializarMapaDashboard(datosIniciales) {
 
 function actualizarMapaDashboard() {
   if (!_mapaDash) return;
-  const soloActivos = !document.getElementById('map-show-closed')?.checked;
+  const soloActivos = true;
   _mapaDash.eachLayer(l => { if (l instanceof L.Marker) _mapaDash.removeLayer(l); });
   gas('getMapData', soloActivos, res => {
     const incs = res.data || [];
@@ -1596,6 +1637,7 @@ function actualizarMapaDashboard() {
         <div style="font-size:12px;color:#9CA3AF;margin-top:4px;font-family:monospace">${inc.ID_Incidente}</div>
         ${inc.Ubicacion ? '<div style="font-size:13px;color:#4A5568;margin-top:3px">📍 '+inc.Ubicacion+'</div>' : ''}
         <button onclick="abrirIncDesdeMap('${inc.ID_Incidente}')" style="margin-top:8px;background:#0ea5e9;color:#fff;border:none;border-radius:4px;padding:4px 12px;font-size:13px;cursor:pointer;width:100%">Abrir incidente →</button>
+        <button onclick="abrirMapaDesdeDash('${inc.ID_Incidente}')" style="margin-top:6px;background:#fff;color:#0F3460;border:1px solid #0F3460;border-radius:4px;padding:4px 12px;font-size:13px;cursor:pointer;width:100%">🗺 Mapa del incidente</button>
       </div>`);
       marker.addTo(_mapaDash);
     });
@@ -1609,6 +1651,11 @@ function abrirIncDesdeMap(id) {
   const inc = APP.incs.find(i => i.ID_Incidente === id);
   if (inc) { seleccionarIncTrabajo(inc); irA('actualizaciones'); }
   else { irA('incidentes'); }
+}
+
+function abrirMapaDesdeDash(id) {
+  const inc = APP.incs.find(i => i.ID_Incidente === id);
+  if (inc) { setIncActivo(inc); irA('mapa'); } else { irA('incidentes'); }
 }
 
 // Mapa mini en modal de incidente
@@ -1694,7 +1741,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -1704,7 +1751,7 @@ function irA(v) {
   document.getElementById('view-' + v)?.classList.add('active');
   document.querySelector(`[data-v="${v}"]`)?.classList.add('active');
   document.getElementById('tb-title').textContent = TITULOS[v] || v;
-  const needsInc = ['actualizaciones','notas','narrativas','hipotesis'];
+  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa'];
   if (needsInc.includes(v)) {
     if (!APP.incActivo) mostrarSelectorInc(v);
     else cargarModulo(v);
@@ -1723,6 +1770,7 @@ function cargarModulo(v) {
   if (v === 'narrativas')      cargarNarrativas();
   if (v === 'hipotesis')       cargarHipotesis();
   if (v === 'lecciones')       cargarLecciones();
+  if (v === 'mapa')            cargarMapaInc();
 }
 
 function mostrarSelectorInc(volver) {
@@ -1837,7 +1885,7 @@ function gas(fn, arg, ok, err, timeoutMs) {
 
 // ═══ HELPERS ═════════════════════════════════════════════════
 function tc(s, n) { return s && s.length > n ? s.slice(0,n)+'…' : (s||'—'); }
-function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 function bGrav(v) {
   // Niveles estándar PC España 0-3 + compatibilidad con valores legacy
@@ -1873,7 +1921,7 @@ function cargarDashboard() {
     const standby  = (r.data?.standby  ?? r.standby  ?? 0);
     const cerrados = (r.data?.cerrados  ?? r.cerrados ?? 0);
     const criticas = (r.data?.criticas  ?? r.criticas ?? 0);
-    const recientes = r.data?.recientes ?? r.recientes ?? [];
+    const recientes = (r.data?.recientes ?? r.recientes ?? []).filter(i => i.Estado !== 'Cerrado');
 
     setText('k-act',  activos);
     setText('k-stby', standby);
@@ -3442,6 +3490,7 @@ function _renderInforme(d) {
   const lecs = d.lecs || [];
   const ftes = d.ftes || [];
   const anex = d.anex || [];
+  const mapaEl = d.mapa || [];
   const e    = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const dur  = calcularDuracion(inc.Timestamp, inc.Fecha_Cierre || null);
 
@@ -3523,6 +3572,15 @@ ${sec('Fuentes vinculadas al incidente (' + ftes.length + ')',
       e(f.Organismo), e(_catNueva(f.Categoria, f)), e(f.Ambito) + (f.CCAA ? ' · ' + e(f.CCAA) : ''), e(f.Web_Oficial)||'—',
       [f.X_Handle ? 'X: ' + e(f.X_Handle) : '', f.Bluesky_Handle ? 'Bluesky: ' + e(f.Bluesky_Handle) : '', f.WhatsApp_Canal ? 'WhatsApp: ' + e(f.WhatsApp_Canal) : ''].filter(Boolean).join('<br>') || '—'
     ]))
+)}
+
+${sec('Mapa del incidente (' + mapaEl.length + ' elementos activos)',
+  tbl(['Tipo','Categoría','Nombre','Ubicación / medidas','Fecha','Operador'],
+    mapaEl.map(m=>[e(m.clase), e(m.categoria), e(m.nombre),
+      e(m.clase==='circulo' ? 'Centro '+m.geo.lat+', '+m.geo.lon+' · radio '+GEO.fmtDist(m.radio_m)
+        : m.clase==='punto' ? GEO.formatos(m.geo.lat,m.geo.lon).decimal+' · UTM '+GEO.formatos(m.geo.lat,m.geo.lon).utm
+        : (m.geo.coords||[]).length+' vértices'),
+      `<span class="mono">${e(m.fecha_hecho||m.timestamp)}</span>`, e(m.operador)]))
 )}
 
 ${sec('Análisis externos incorporados (' + anex.length + ')',
@@ -5206,6 +5264,709 @@ function abrirSubirAnalisis() {
 function _anFileElegido(inp) {
   const f = inp.files[0], t = document.getElementById('an-titulo');
   if (f && t && !t.value.trim()) t.value = f.name.replace(/\.[^.]+$/, '');
+}
+
+// ═══ CONVERSOR DE COORDENADAS (WGS84 / ETRS89) ═══════════════
+// UTM por series de Krüger (6.º orden; error < 1 mm). Datum: WGS84 (ETRS89 coincide a efectos prácticos).
+const GEO = (() => {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, E0 = 500000;
+  const n = f / (2 - f), n2 = n * n, n3 = n2 * n, n4 = n3 * n, n5 = n4 * n, n6 = n5 * n;
+  const A = a / (1 + n) * (1 + n2 / 4 + n4 / 64 + n6 / 256);
+  const alpha = [
+    n / 2 - 2 * n2 / 3 + 5 * n3 / 16 + 41 * n4 / 180 - 127 * n5 / 288 + 7891 * n6 / 37800,
+    13 * n2 / 48 - 3 * n3 / 5 + 557 * n4 / 1440 + 281 * n5 / 630 - 1983433 * n6 / 1935360,
+    61 * n3 / 240 - 103 * n4 / 140 + 15061 * n5 / 26880 + 167603 * n6 / 181440,
+    49561 * n4 / 161280 - 179 * n5 / 168 + 6601661 * n6 / 7257600,
+    34729 * n5 / 80640 - 3418889 * n6 / 1995840,
+    212378941 * n6 / 319334400];
+  const beta = [
+    n / 2 - 2 * n2 / 3 + 37 * n3 / 96 - n4 / 360 - 81 * n5 / 512 + 96199 * n6 / 604800,
+    n2 / 48 + n3 / 15 - 437 * n4 / 1440 + 46 * n5 / 105 - 1118711 * n6 / 3870720,
+    17 * n3 / 480 - 37 * n4 / 840 - 209 * n5 / 4480 + 5569 * n6 / 90720,
+    4397 * n4 / 161280 - 11 * n5 / 504 - 830251 * n6 / 7257600,
+    4583 * n5 / 161280 - 108847 * n6 / 3991680,
+    20648693 * n6 / 638668800];
+  const delta = [
+    2 * n - 2 * n2 / 3 - 2 * n3 + 116 * n4 / 45 + 26 * n5 / 45 - 2854 * n6 / 675,
+    7 * n2 / 3 - 8 * n3 / 5 - 227 * n4 / 45 + 2704 * n5 / 315 + 2323 * n6 / 945,
+    56 * n3 / 15 - 136 * n4 / 35 - 1262 * n5 / 105 + 73814 * n6 / 2835,
+    4279 * n4 / 630 - 332 * n5 / 35 - 399572 * n6 / 14175,
+    4174 * n5 / 315 - 144838 * n6 / 6237,
+    601676 * n6 / 22275];
+  const BANDAS = 'CDEFGHJKLMNPQRSTUVWX';
+  const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+  const huso = lon => Math.min(60, Math.max(1, Math.floor((lon + 180) / 6) + 1));
+  const banda = lat => lat >= 72 ? 'X' : BANDAS[Math.max(0, Math.min(19, Math.floor((lat + 80) / 8)))];
+
+  function aUTM(lat, lon, husoForzado) {
+    if (!(Math.abs(lat) <= 84 && lat >= -80)) throw new Error('UTM solo cubre de 80° S a 84° N.');
+    const z = husoForzado || huso(lon);
+    const lon0 = rad((z - 1) * 6 - 180 + 3);
+    const phi = rad(lat), dl = rad(lon) - lon0;
+    const q = 2 * Math.sqrt(n) / (1 + n);
+    const t = Math.sinh(Math.atanh(Math.sin(phi)) - q * Math.atanh(q * Math.sin(phi)));
+    const xi = Math.atan2(t, Math.cos(dl));
+    const eta = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+    let E = eta, N = xi;
+    for (let j = 1; j <= 6; j++) {
+      E += alpha[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+      N += alpha[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+    }
+    const norte = lat >= 0;
+    return { huso: z, banda: banda(lat), hemisferio: norte ? 'N' : 'S', este: E0 + k0 * A * E, norte: (norte ? 0 : 10000000) + k0 * A * N };
+  }
+
+  function deUTM(z, hemisferio, este, norte) {
+    const N0 = hemisferio === 'S' ? 10000000 : 0;
+    const xi = (norte - N0) / (k0 * A), eta = (este - E0) / (k0 * A);
+    let xi1 = xi, eta1 = eta;
+    for (let j = 1; j <= 6; j++) {
+      xi1 -= beta[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
+      eta1 -= beta[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
+    }
+    const chi = Math.asin(Math.sin(xi1) / Math.cosh(eta1));
+    let phi = chi;
+    for (let j = 1; j <= 6; j++) phi += delta[j - 1] * Math.sin(2 * j * chi);
+    const lon0 = rad((z - 1) * 6 - 180 + 3);
+    const lam = lon0 + Math.atan2(Math.sinh(eta1), Math.cos(xi1));
+    return { lat: deg(phi), lon: deg(lam) };
+  }
+
+  const pad = (x, w) => String(x).padStart(w, '0');
+  const dec = (x, d) => Number(x).toFixed(d).replace('.', ',');
+  function gms(v, esLat, tipo) {
+    const hemi = esLat ? (v >= 0 ? 'N' : 'S') : (v >= 0 ? 'E' : 'O');
+    let x = Math.abs(v);
+    if (tipo === 'gdm') {
+      let g = Math.floor(x), m = (x - g) * 60;
+      if (Number(m.toFixed(4)) >= 60) { g += 1; m = 0; }
+      return `${esLat ? pad(g, 2) : pad(g, 3)}° ${pad(m.toFixed(4), 7)}' ${hemi}`;
+    }
+    let g = Math.floor(x), m = Math.floor((x - g) * 60), s = ((x - g) * 60 - m) * 60;
+    if (Number(s.toFixed(2)) >= 60) { s = 0; m += 1; }
+    if (m >= 60) { m = 0; g += 1; }
+    return `${esLat ? pad(g, 2) : pad(g, 3)}° ${pad(m, 2)}' ${pad(s.toFixed(2), 5)}" ${hemi}`;
+  }
+
+  // Todos los formatos de salida para un punto.
+  function formatos(lat, lon) {
+    const out = {
+      decimal: `${lat.toFixed(6)}, ${lon.toFixed(6)}`,
+      gdm: `${gms(lat, true, 'gdm')}  ${gms(lon, false, 'gdm')}`,
+      gms: `${gms(lat, true, 'gms')}  ${gms(lon, false, 'gms')}`,
+      utm: null, utmDetalle: null
+    };
+    try {
+      const u = aUTM(lat, lon);
+      out.utm = `${u.huso}${u.banda} ${Math.round(u.este)} ${Math.round(u.norte)}`;
+      out.utmDetalle = u;
+    } catch (_) { out.utm = 'Fuera del rango UTM (80° S – 84° N)'; }
+    return out;
+  }
+
+  const num = s => parseFloat(String(s).replace(',', '.'));
+
+  // Interpreta texto libre. Devuelve { ok, lat, lon, formato, interpretacion, avisos[] } o { ok:false, error }.
+  function interpretar(textoOriginal) {
+    const avisos = [];
+    let t = String(textoOriginal || '').trim();
+    if (!t) return { ok: false, error: 'Escribe unas coordenadas.' };
+    t = t.replace(/[“”″]/g, '"').replace(/[‘’′´`]/g, "'").replace(/º|˚/g, '°').replace(/\s+/g, ' ');
+
+    // ── UTM:  30S 440297 4474250 · 30 T 440297E 4474250N · UTM 30N 440297.5 4474250.2
+    const mu = t.match(/^(?:utm\s*)?(\d{1,2})\s*([C-HJ-NP-Xc-hj-np-x])?\s*[,;:]?\s*(\d{5,7}(?:[.,]\d+)?)\s*(?:m\s*)?e?\s*[,;:]?\s*(\d{5,8}(?:[.,]\d+)?)\s*(?:m\s*)?n?$/i);
+    if (mu) {
+      const z = parseInt(mu[1], 10), letra = (mu[2] || '').toUpperCase();
+      const e = num(mu[3]), no = num(mu[4]);
+      if (z < 1 || z > 60) return { ok: false, error: 'El huso UTM debe estar entre 1 y 60.' };
+      if (e < 100000 || e > 900000) return { ok: false, error: 'El valor X/Este (' + e + ') no es válido: debe estar entre 100 000 y 900 000 m. ¿Has cambiado X e Y?' };
+      let hemi = 'N';
+      if (letra) hemi = letra >= 'N' ? 'N' : 'S';
+      else avisos.push('Sin letra de banda: se ha supuesto hemisferio NORTE. Si es hemisferio sur, escribe la banda (por ejemplo 30H).');
+      if (hemi === 'N' && no > 9400000) return { ok: false, error: 'El valor Y/Norte (' + no + ') es demasiado alto para el hemisferio norte.' };
+      if (hemi === 'S' && no < 1000000) return { ok: false, error: 'El valor Y/Norte (' + no + ') es demasiado bajo para el hemisferio sur.' };
+      if (no < 0 || no > 10000000) return { ok: false, error: 'El valor Y/Norte debe estar entre 0 y 10 000 000 m.' };
+      const p = deUTM(z, hemi, e, no);
+      if (letra && banda(p.lat) !== letra) avisos.push(`La banda ${letra} no coincide con la latitud resultante (banda ${banda(p.lat)}). Revisa el huso y la banda.`);
+      return { ok: true, lat: p.lat, lon: p.lon, formato: 'UTM', interpretacion: `UTM huso ${z}${letra ? letra : ''} · X ${e} · Y ${no}`, avisos };
+    }
+
+    // ── Con letras N/S/E/W/O → grados decimales, GDM o GMS
+    if (/[NSEWO]/i.test(t.replace(/\b(?:norte|sur|este|oeste)\b/gi, m => m[0]))) {
+      let s = t.replace(/\b(norte|sur|este|oeste)\b/gi, m => m[0].toUpperCase() === 'O' ? 'O' : m[0].toUpperCase()).toUpperCase();
+      // Letra delante (N 38 45.5 W 001 26) o detrás (38 45.5 N 001 26 W): se normaliza a "valor LETRA".
+      const empiezaConLetra = /^\s*[NSEWO]/.test(s);
+      const patron = empiezaConLetra ? /[NSEWO][^NSEWO]+/g : /[^NSEWO]+[NSEWO]/g;
+      const cruda = s.match(patron);
+      const sobrante = s.replace(patron, '').replace(/[\s,;]/g, '');
+      if (!cruda || cruda.length !== 2 || sobrante)
+        return { ok: false, error: 'No entiendo el formato. Ejemplos: 38°45\'30" N 1°26\'10" O · 38 45.5 N 001 26.2 W · 38.7583, -1.4361' };
+      const trozos = cruda.map(x => { x = x.trim(); return empiezaConLetra ? x.slice(1).trim() + ' ' + x[0] : x; });
+      const coords = [];
+      for (const tr of trozos) {
+        const L = tr.trim().slice(-1);
+        const cuerpo = tr.trim().slice(0, -1);
+        if (/-/.test(cuerpo)) return { ok: false, error: 'Hay signo negativo y letra a la vez (' + tr.trim() + '). Usa solo uno de los dos.' };
+        const nums = cuerpo.match(/\d+(?:[.,]\d+)?/g);
+        if (!nums || nums.length > 3) return { ok: false, error: 'No entiendo «' + tr.trim() + '». Usa grados, minutos y segundos.' };
+        const g = num(nums[0]), m = nums[1] !== undefined ? num(nums[1]) : 0, sg = nums[2] !== undefined ? num(nums[2]) : 0;
+        if (m >= 60 || sg >= 60) return { ok: false, error: 'Los minutos y segundos deben ser menores de 60 (' + tr.trim() + ').' };
+        if (nums.length >= 2 && !Number.isInteger(g)) return { ok: false, error: 'Los grados deben ser enteros si hay minutos (' + tr.trim() + ').' };
+        if (nums.length === 3 && !Number.isInteger(m)) return { ok: false, error: 'Los minutos deben ser enteros si hay segundos (' + tr.trim() + ').' };
+        let v = g + m / 60 + sg / 3600;
+        const esLat = (L === 'N' || L === 'S');
+        if (L === 'S' || L === 'W' || L === 'O') v = -v;
+        coords.push({ esLat, v, L, nd: nums.length });
+      }
+      if (coords[0].esLat === coords[1].esLat) return { ok: false, error: 'Necesito una latitud (N/S) y una longitud (E/O/W). Has puesto dos del mismo tipo.' };
+      const lat = coords.find(c => c.esLat).v, lon = coords.find(c => !c.esLat).v;
+      if (Math.abs(lat) > 90) return { ok: false, error: 'La latitud no puede pasar de 90°.' };
+      if (Math.abs(lon) > 180) return { ok: false, error: 'La longitud no puede pasar de 180°.' };
+      const nd = Math.max(coords[0].nd, coords[1].nd);
+      return { ok: true, lat, lon, formato: nd === 3 ? 'Grados, minutos y segundos' : nd === 2 ? 'Grados y minutos decimales' : 'Grados decimales con hemisferio', interpretacion: '', avisos };
+    }
+
+    // ── Decimal con signo:  38.7583, -1.4361 · 38,7583 -1,4361
+    const nums = t.match(/-?\d+(?:[.,]\d+)?/g);
+    if (nums && nums.length === 2) {
+      const lat = num(nums[0]), lon = num(nums[1]);
+      if (Math.abs(lat) > 90) return { ok: false, error: 'La latitud (' + nums[0] + ') no puede pasar de 90. ¿Has puesto primero la longitud? El orden es latitud, longitud.' };
+      if (Math.abs(lon) > 180) return { ok: false, error: 'La longitud (' + nums[1] + ') no puede pasar de 180.' };
+      if (/°|'|"/.test(t)) return { ok: false, error: 'Con grados/minutos/segundos hay que indicar N/S y E/O (o W) en cada coordenada.' };
+      if (lon > 0 && lon < 10 && lat > 35 && lat < 44 && !/-/.test(nums[1])) avisos.push('Longitud positiva: eso es ESTE (Mediterráneo, Baleares). Si el lugar está en el oeste de España, debería llevar signo menos.');
+      return { ok: true, lat, lon, formato: 'Grados decimales', interpretacion: '', avisos };
+    }
+    return { ok: false, error: 'No reconozco el formato. Formatos admitidos: decimal (38.7583, -1.4361) · grados y minutos (38°45.5\' N 1°26.2\' O) · grados, minutos y segundos · UTM (30S 440297 4474250).' };
+  }
+
+  // Distancia (haversine, m) y destino a distancia/rumbo (esfera), para radios y exportación.
+  const R = 6371008.8;
+  function distancia(a, b) {
+    const p1 = rad(a[0]), p2 = rad(b[0]), dp = p2 - p1, dl = rad(b[1] - a[1]);
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function destino(lat, lon, metros, rumboGrados) {
+    const d = metros / R, br = rad(rumboGrados), p1 = rad(lat), l1 = rad(lon);
+    const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(br));
+    const l2 = l1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return [deg(p2), ((deg(l2) + 540) % 360) - 180];
+  }
+  function areaPoligono(pts) { // m², proyección equivalente local (suficiente para zonas de emergencia)
+    if (pts.length < 3) return 0;
+    const lat0 = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const k = Math.cos(rad(lat0));
+    const xy = pts.map(p => [rad(p[1]) * R * k, rad(p[0]) * R]);
+    let s = 0;
+    for (let i = 0; i < xy.length; i++) { const j = (i + 1) % xy.length; s += xy[i][0] * xy[j][1] - xy[j][0] * xy[i][1]; }
+    return Math.abs(s) / 2;
+  }
+  function fmtDist(m) { return m >= 1000 ? (m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' km' : Math.round(m).toLocaleString('es-ES') + ' m'; }
+  function fmtArea(m2) { return m2 >= 1e6 ? (m2 / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 2 }) + ' km²' : Math.round(m2).toLocaleString('es-ES') + ' m²'; }
+
+  return { aUTM, deUTM, formatos, interpretar, distancia, destino, areaPoligono, fmtDist, fmtArea, huso, banda };
+})();
+
+// ═══ MAPA DEL INCIDENTE ══════════════════════════════════════
+const MP = { map: null, grupo: null, tmp: null, datos: [], borr: null, verRetirados: false, centrado: false, incId: null, colorManual: false, coordTemp: null };
+const MP_CAT = {
+  punto:    ['Posición', 'Origen', 'Destino', 'PMA', 'Puesto de mando', 'Incidente', 'Otro'],
+  circulo:  ['Radio de afectación', 'Zona de alerta', 'Zona de exclusión', 'Zona de seguridad', 'Otra zona'],
+  poligono: ['Zona afectada', 'Zona de alerta', 'Zona de exclusión', 'Zona de seguridad', 'Otra zona'],
+  linea:    ['Ruta / acceso', 'Perímetro', 'Otra línea']
+};
+const MP_COLOR = { 'Posición': '#0EA5E9', 'Origen': '#16A34A', 'Destino': '#DC2626', 'PMA': '#2563EB', 'Puesto de mando': '#7C3AED', 'Incidente': '#EF4444', 'Otro': '#64748B',
+  'Radio de afectación': '#EF4444', 'Zona de alerta': '#F59E0B', 'Zona de exclusión': '#B91C1C', 'Zona de seguridad': '#16A34A', 'Otra zona': '#64748B',
+  'Zona afectada': '#EF4444', 'Ruta / acceso': '#2563EB', 'Perímetro': '#7C3AED', 'Otra línea': '#64748B' };
+const MP_REC = ['Posición', 'Origen', 'Destino'];   // forman el recorrido
+const MP_NOMBRE_CLASE = { punto: 'Punto', circulo: 'Círculo', poligono: 'Polígono', linea: 'Línea' };
+const MP_DIST_AVISO_M = 600000;                      // aviso si un punto queda a más de 600 km del incidente
+
+function _mpInc() { return (APP.incs || []).find(i => i.ID_Incidente === APP.incActivo?.id) || {}; }
+function _mpPosFicha() { const i = _mpInc(), la = parseFloat(i.Latitud), lo = parseFloat(i.Longitud); return (isNaN(la) || isNaN(lo)) ? null : [la, lo]; }
+function _mpRefPuntos() {
+  const o = []; const pf = _mpPosFicha(); if (pf) o.push(pf);
+  (MP.datos || []).filter(e => e.estado !== 'Retirado').forEach(e => {
+    if (e.clase === 'punto' || e.clase === 'circulo') o.push([e.geo.lat, e.geo.lon]); else (e.geo.coords || []).forEach(c => o.push(c));
+  });
+  return o;
+}
+function _mpCerrado() { return _mpInc().Estado === 'Cerrado'; }
+function _mpFecha(e) { const t = Date.parse(e.fecha_hecho || ''); return isNaN(t) ? 0 : t; }
+function _mpFechaLegible(f) { const t = Date.parse(f || ''); return isNaN(t) ? (f || '') : new Date(t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+
+function cargarMapaInc() {
+  const banner = document.getElementById('mp-banner'), panel = document.getElementById('mp-panel');
+  if (!APP.incActivo) { banner.style.display = 'block'; panel.style.display = 'none'; return; }
+  banner.style.display = 'none'; panel.style.display = 'block';
+  document.getElementById('mp-titulo').textContent = APP.incActivo.nombre || APP.incActivo.id || '';
+  if (MP.incId !== APP.incActivo.id) { MP.incId = APP.incActivo.id; MP.centrado = false; MP.datos = []; mpCancelar(); }
+  setTimeout(() => {
+    mpIniciarMapa();
+    MP.map.invalidateSize();
+    gas('getElementosMapa', APP.incActivo.id, res => { MP.datos = res.data || []; mpRender(); mpLista(); }, () => { mpRender(); });
+  }, 80);
+  document.getElementById('mp-btn-cerrado').style.display = _mpCerrado() ? 'block' : 'none';
+  document.getElementById('mp-tools').style.display = _mpCerrado() ? 'none' : 'flex';
+}
+
+function mpIniciarMapa() {
+  if (MP.map) return;
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri — Esri, Maxar, Earthstar Geographics', maxZoom: 19 });
+  const osm2 = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 });
+  const sea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { attribution: '© OpenSeaMap', maxZoom: 18 });
+  MP.map = L.map('mapa-inc', { zoomControl: true, scrollWheelZoom: true, layers: [osm] }).setView([40.4, -3.7], 6);
+  L.control.layers({ 'Calle': osm, 'Satélite': sat, 'Náutica (OpenSeaMap)': L.layerGroup([osm2, sea]) }, null, { position: 'topright' }).addTo(MP.map);
+  L.control.scale({ metric: true, imperial: false }).addTo(MP.map);
+  MP.grupo = L.layerGroup().addTo(MP.map);
+  MP.tmp = L.layerGroup().addTo(MP.map);
+  MP.map.on('click', e => mpClickMapa(e.latlng));
+  MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
+}
+
+// ── Dibujo de los elementos guardados ──
+function _mpIcono(cat, color, texto, retirado) {
+  const t = texto !== undefined ? texto : ({ 'PMA': 'PMA', 'Puesto de mando': 'PC', 'Incidente': '!', 'Origen': 'O', 'Destino': 'D' }[cat] || '•');
+  return L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+    html: `<div style="width:30px;height:30px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);color:#fff;font:700 ${String(t).length > 2 ? 10 : 13}px/24px Inter,sans-serif;text-align:center;${retirado ? 'opacity:.45;' : ''}">${esc(t)}</div>` });
+}
+
+function _mpMedidas(e) {
+  if (e.clase === 'circulo') { const r = Number(e.radio_m); return `radio ${GEO.fmtDist(r)} · diámetro ${GEO.fmtDist(2 * r)} · área ${GEO.fmtArea(Math.PI * r * r)}`; }
+  if (e.clase === 'poligono') { const c = e.geo.coords || []; let per = 0; for (let i = 0; i < c.length; i++) per += GEO.distancia(c[i], c[(i + 1) % c.length]); return `${c.length} vértices · perímetro ${GEO.fmtDist(per)} · área ${GEO.fmtArea(GEO.areaPoligono(c))}`; }
+  if (e.clase === 'linea') { const c = e.geo.coords || []; let l = 0; for (let i = 1; i < c.length; i++) l += GEO.distancia(c[i - 1], c[i]); return `${c.length} vértices · longitud ${GEO.fmtDist(l)}`; }
+  return '';
+}
+
+function _mpCoordTexto(e) {
+  if (e.clase === 'poligono' || e.clase === 'linea') return '';
+  const f = GEO.formatos(e.geo.lat, e.geo.lon);
+  return `${f.decimal}<br>${f.utm}`;
+}
+
+function _mpPopup(e) {
+  const ed = !_mpCerrado() && e.estado !== 'Retirado';
+  return `<div style="min-width:210px;max-width:280px">
+    <div style="font-weight:700;color:#0F3460">${esc(e.nombre)}</div>
+    <div style="font-size:12px;color:#4A5568">${esc(MP_NOMBRE_CLASE[e.clase])} · ${esc(e.categoria)}${e.estado === 'Retirado' ? ' · <b>RETIRADO</b>' : ''}</div>
+    ${_mpMedidas(e) ? `<div style="font-size:13px;margin-top:3px">${esc(_mpMedidas(e))}</div>` : ''}
+    ${_mpCoordTexto(e) ? `<div style="font-size:12px;font-family:monospace;margin-top:3px">${_mpCoordTexto(e)}</div>` : ''}
+    ${e.fecha_hecho ? `<div style="font-size:12px;margin-top:3px">🕒 ${esc(_mpFechaLegible(e.fecha_hecho))}</div>` : ''}
+    ${e.nota ? `<div style="font-size:13px;margin-top:4px">${esc(e.nota)}</div>` : ''}
+    <div style="font-size:11px;color:#9CA3AF;margin-top:4px">Alta: ${esc(e.operador || '—')} · ${esc(e.timestamp || '')}${e.retirado ? '<br>Retirado: ' + esc(e.retirado_por || '') + ' · ' + esc(e.retirado) + ' · ' + esc(e.motivo_retirada || '') : ''}</div>
+    ${ed ? `<div style="display:flex;gap:6px;margin-top:6px"><button onclick="mpEditar('${e.id}')" style="flex:1;padding:3px;cursor:pointer">✎ Editar</button><button onclick="mpRetirar('${e.id}')" style="flex:1;padding:3px;cursor:pointer">✕ Retirar</button></div>` : ''}
+  </div>`;
+}
+
+function mpRender() {
+  if (!MP.map) return;
+  MP.grupo.clearLayers();
+  const bounds = [];
+  const pf = _mpPosFicha(), inc = _mpInc();
+  if (pf) {
+    L.marker(pf, { icon: (typeof crearMarcadorSVG === 'function' ? crearMarcadorSVG(inc.Tipo, inc.Gravedad) : undefined), zIndexOffset: 1000 })
+      .bindPopup(`<b>${esc(inc.Nombre || '')}</b><br>Posición actual registrada en la ficha del incidente.<br><span style="font-family:monospace;font-size:12px">${GEO.formatos(pf[0], pf[1]).decimal}<br>${GEO.formatos(pf[0], pf[1]).utm}</span>`)
+      .bindTooltip('Posición actual', { permanent: true, direction: 'bottom', offset: [0, 4], className: 'mp-tt' }).addTo(MP.grupo);
+    bounds.push(pf);
+  }
+  const visibles = MP.datos.filter(e => e.estado !== 'Retirado' || MP.verRetirados);
+  const rec = MP.datos.filter(e => e.clase === 'punto' && MP_REC.includes(e.categoria) && e.estado !== 'Retirado').sort((a, b) => _mpFecha(a) - _mpFecha(b));
+  const numero = {}; rec.forEach((e, i) => { numero[e.id] = i + 1; });
+
+  visibles.forEach(e => {
+    const ret = e.estado === 'Retirado', col = ret ? '#94A3B8' : (e.color || MP_COLOR[e.categoria] || '#0EA5E9');
+    let capa = null;
+    if (e.clase === 'punto') {
+      const p = [e.geo.lat, e.geo.lon]; bounds.push(p);
+      capa = L.marker(p, { icon: _mpIcono(e.categoria, col, numero[e.id] !== undefined ? numero[e.id] : undefined, ret) });
+      capa.bindTooltip(e.nombre, { permanent: !ret, direction: 'right', offset: [14, 0], className: 'mp-tt' });
+    } else if (e.clase === 'circulo') {
+      const p = [e.geo.lat, e.geo.lon]; bounds.push(p);
+      capa = L.circle(p, { radius: e.radio_m, color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
+      capa.bindTooltip(`${e.nombre} · radio ${GEO.fmtDist(e.radio_m)}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
+      bounds.push(...[0, 90, 180, 270].map(b => GEO.destino(p[0], p[1], e.radio_m, b)));
+    } else if (e.clase === 'poligono') {
+      capa = L.polygon(e.geo.coords, { color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
+      capa.bindTooltip(`${e.nombre} · ${GEO.fmtArea(GEO.areaPoligono(e.geo.coords))}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
+      bounds.push(...e.geo.coords);
+    } else if (e.clase === 'linea') {
+      capa = L.polyline(e.geo.coords, { color: col, weight: 4, dashArray: ret ? '6 6' : null });
+      let l = 0; for (let i = 1; i < e.geo.coords.length; i++) l += GEO.distancia(e.geo.coords[i - 1], e.geo.coords[i]);
+      capa.bindTooltip(`${e.nombre} · ${GEO.fmtDist(l)}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
+      bounds.push(...e.geo.coords);
+    }
+    if (capa) { capa.bindPopup(_mpPopup(e)); capa.addTo(MP.grupo); }
+  });
+
+  if (rec.length >= 2) {
+    const ptsRec = rec.map(e => [e.geo.lat, e.geo.lon]);
+    let total = 0; for (let i = 1; i < ptsRec.length; i++) total += GEO.distancia(ptsRec[i - 1], ptsRec[i]);
+    L.polyline(ptsRec, { color: '#475569', weight: 3, dashArray: '8 8', opacity: .9 })
+      .bindTooltip('Recorrido · ' + GEO.fmtDist(total), { sticky: true, className: 'mp-tt' })
+      .bindPopup('<b>Recorrido del incidente</b><br>' + rec.map((e, i) => `${i + 1}. ${esc(e.nombre)} (${esc(e.categoria)}) · ${esc(_mpFechaLegible(e.fecha_hecho))}` + (i ? ` · +${GEO.fmtDist(GEO.distancia(ptsRec[i - 1], ptsRec[i]))}` : '')).join('<br>') + '<br><b>Distancia total: ' + GEO.fmtDist(total) + '</b>')
+      .addTo(MP.grupo);
+  }
+  if (!MP.centrado && bounds.length) {
+    if (bounds.length === 1) MP.map.setView(bounds[0], 12); else MP.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14 });
+    MP.centrado = true;
+  }
+}
+
+function mpCentrar(id) {
+  const e = MP.datos.find(x => x.id === id); if (!e) return;
+  if (e.clase === 'punto' || e.clase === 'circulo') {
+    if (e.clase === 'circulo') MP.map.fitBounds(L.circle([e.geo.lat, e.geo.lon], { radius: e.radio_m }).getBounds(), { padding: [30, 30] });
+    else MP.map.setView([e.geo.lat, e.geo.lon], Math.max(MP.map.getZoom(), 13));
+  } else MP.map.fitBounds(e.geo.coords, { padding: [40, 40] });
+}
+
+function mpLista() {
+  const box = document.getElementById('mp-lista'); if (!box) return;
+  const vis = MP.datos.filter(e => e.estado !== 'Retirado' || MP.verRetirados);
+  if (!vis.length) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Aún no hay elementos. Usa las herramientas de arriba o el conversor de coordenadas.</div>'; return; }
+  const cerr = _mpCerrado();
+  const grupos = [['Recorrido y posiciones', e => e.clase === 'punto' && MP_REC.includes(e.categoria)], ['Puntos', e => e.clase === 'punto' && !MP_REC.includes(e.categoria)], ['Zonas', e => e.clase === 'circulo' || e.clase === 'poligono'], ['Líneas', e => e.clase === 'linea']];
+  box.innerHTML = grupos.map(([tit, f]) => {
+    const l = vis.filter(f).sort((a, b) => _mpFecha(a) - _mpFecha(b)); if (!l.length) return '';
+    return `<div class="hx-lab" style="margin-top:10px">${tit} (${l.length})</div>` + l.map(e => {
+      const ret = e.estado === 'Retirado';
+      return `<div style="border:1px solid var(--border);border-radius:6px;padding:6px 8px;margin:4px 0;${ret ? 'opacity:.55;background:#F1F5F9' : ''}">
+        <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:${e.color || MP_COLOR[e.categoria] || '#0EA5E9'};flex:none"></span>
+          <strong style="font-size:14px;flex:1;word-break:break-word">${esc(e.nombre)}</strong>
+          <button class="btn btn-gh btn-sm" style="padding:1px 6px" title="Centrar" onclick="mpCentrar('${e.id}')">⌖</button>
+          ${!cerr && !ret ? `<button class="btn btn-gh btn-sm" style="padding:1px 6px" title="Editar" onclick="mpEditar('${e.id}')">✎</button><button class="btn btn-gh btn-sm" style="padding:1px 6px" title="Retirar" onclick="mpRetirar('${e.id}')">✕</button>` : ''}
+          ${!cerr && ret ? `<button class="btn btn-gh btn-sm" style="padding:1px 6px" title="Restaurar" onclick="mpRestaurar('${e.id}')">↺</button>` : ''}</div>
+        <div style="font-size:12px;color:var(--muted)">${esc(e.categoria)}${e.fecha_hecho ? ' · ' + esc(_mpFechaLegible(e.fecha_hecho)) : ''}${ret ? ' · RETIRADO por ' + esc(e.retirado_por || '') + ' (' + esc(e.motivo_retirada || '') + ')' : ''}</div>
+        ${_mpMedidas(e) ? `<div style="font-size:12px">${esc(_mpMedidas(e))}</div>` : ''}</div>`;
+    }).join('');
+  }).join('');
+}
+
+function mpToggleRetirados(chk) { MP.verRetirados = !!chk.checked; mpRender(); mpLista(); }
+
+// ── Altas y ediciones ──
+function mpNuevo(clase) {
+  if (_mpCerrado()) { toast('El incidente está cerrado: el mapa es de solo lectura', 'err'); return; }
+  mpCancelar();
+  MP.borr = { clase, pt: null, vertices: [], id: null };
+  mpFormulario({ categoria: MP_CAT[clase][0] });
+}
+
+function mpEditar(id) {
+  const e = MP.datos.find(x => x.id === id); if (!e || e.estado === 'Retirado') return;
+  mpCancelar();
+  MP.map.closePopup();
+  MP.borr = { clase: e.clase, id: e.id, pt: (e.clase === 'punto' || e.clase === 'circulo') ? [e.geo.lat, e.geo.lon] : null, vertices: (e.geo.coords || []).map(p => p.slice()) };
+  mpFormulario(e);
+  mpPreview();
+}
+
+function mpFormulario(e) {
+  const b = MP.borr, clase = b.clase, nueva = !b.id;
+  const ahora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const cats = MP_CAT[clase].slice(); if (e.categoria && !cats.includes(e.categoria)) cats.push(e.categoria);
+  const esPunto = clase === 'punto', esCirc = clase === 'circulo', esVert = clase === 'poligono' || clase === 'linea';
+  const radio = e.radio_m || '';
+  const rUni = radio >= 1000 && radio % 1000 === 0 ? 'km' : (radio >= 1000 ? 'km' : 'm');
+  const rVal = radio ? (rUni === 'km' ? radio / 1000 : radio) : '';
+  MP.colorManual = !!e.color;
+  document.getElementById('mp-form').innerHTML = `
+    <div style="border:2px solid var(--secondary);border-radius:8px;padding:10px;margin:10px 0;background:rgba(14,165,233,.05)">
+      <div style="font-weight:700;margin-bottom:6px">${nueva ? 'Nuevo' : 'Editar'}: ${MP_NOMBRE_CLASE[clase]}</div>
+      <div class="fg"><label>Categoría</label><select id="mp-cat" onchange="mpCatCambia()">${cats.map(c => `<option${c === (e.categoria || cats[0]) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="fg"><label>Nombre *</label><input id="mp-nombre" type="text" maxlength="150" value="${esc(e.nombre || '')}" placeholder="${esPunto ? 'Ej. Posición 10:30 · Med Emre' : esCirc ? 'Ej. Zona de alerta 5 km' : 'Nombre'}"></div>
+      ${esCirc ? `<div class="fg"><label>Radio *</label><div class="fx g8"><input id="mp-radio" type="number" min="0" step="any" value="${rVal}" style="flex:1" oninput="mpPreview()">
+        <select id="mp-runi" onchange="mpPreview()"><option${rUni === 'm' ? ' selected' : ''}>m</option><option${rUni === 'km' ? ' selected' : ''}>km</option></select></div>
+        <div id="mp-radio-info" style="font-size:13px;color:var(--secondary);margin-top:3px"></div></div>` : ''}
+      <div class="fg"><label>Fecha y hora${esPunto ? ' <span style="font-weight:400;color:var(--muted)">(obligatoria en posición, origen y destino)</span>' : ' (opcional)'}</label>
+        <input id="mp-fecha" type="datetime-local" value="${esc(e.fecha_hecho || (nueva && esPunto ? ahora : ''))}"></div>
+      <div class="fg"><label>Color</label><input id="mp-color" type="color" value="${esc(e.color || MP_COLOR[e.categoria || cats[0]] || '#0EA5E9')}" oninput="MP.colorManual=true;mpPreview()" style="height:32px;padding:2px"></div>
+      <div class="fg"><label>Nota</label><input id="mp-nota" type="text" maxlength="1000" value="${esc(e.nota || '')}"></div>
+      ${esPunto ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:6px 0"><input type="checkbox" id="mp-posact" ${(e.categoria || cats[0]) === 'Posición' && nueva ? 'checked' : ''}> Es la posición actual del incidente (mueve su icono en el dashboard y en la ficha)</label>` : ''}
+      <div class="fg"><label>${esVert ? 'Añadir vértice por coordenadas' : 'Coordenadas'} <span style="font-weight:400;color:var(--muted)">(o haz clic en el mapa)</span></label>
+        <div class="fx g8"><input id="mp-coord" type="text" placeholder="38.9067, 1.4206 · 38°54'24&quot;N 1°25'14&quot;E · 31S 363054 4307609" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();mpAplicarCoord(false)}">
+          <button class="btn btn-gh btn-sm" onclick="mpAplicarCoord(false)">${esVert ? 'Añadir' : 'Colocar'}</button></div>
+        <div id="mp-coord-msg" style="font-size:13px;margin-top:4px"></div></div>
+      <div id="mp-estado" style="font-size:13px;color:var(--mid);margin:6px 0"></div>
+      ${esVert ? `<div class="fx g8" style="margin-bottom:6px"><button class="btn btn-gh btn-sm" onclick="mpDeshacerVertice()">↶ Deshacer vértice</button><button class="btn btn-gh btn-sm" onclick="mpLimpiarVertices()">Vaciar</button></div>` : ''}
+      <div class="fx g8"><button class="btn btn-p btn-sm" onclick="mpGuardar()">💾 Guardar</button><button class="btn btn-gh btn-sm" onclick="mpCancelar()">Cancelar</button></div>
+    </div>`;
+  mpPreview();
+}
+
+function mpCatCambia() {
+  if (!MP.colorManual) document.getElementById('mp-color').value = MP_COLOR[document.getElementById('mp-cat').value] || '#0EA5E9';
+  const pa = document.getElementById('mp-posact'); if (pa && !MP.borr.id) pa.checked = document.getElementById('mp-cat').value === 'Posición';
+  mpPreview();
+}
+
+function mpCancelar() {
+  MP.borr = null; MP.coordTemp = null;
+  if (MP.tmp) MP.tmp.clearLayers();
+  const f = document.getElementById('mp-form'); if (f) f.innerHTML = '';
+}
+
+function mpClickMapa(ll) {
+  if (!MP.borr) return;
+  const p = [ll.lat, ll.lng];
+  if (MP.borr.clase === 'punto' || MP.borr.clase === 'circulo') MP.borr.pt = p; else MP.borr.vertices.push(p);
+  const msg = document.getElementById('mp-coord-msg'); if (msg) msg.innerHTML = '';
+  mpPreview();
+}
+
+function mpDeshacerVertice() { if (MP.borr) { MP.borr.vertices.pop(); mpPreview(); } }
+function mpLimpiarVertices() { if (MP.borr) { MP.borr.vertices = []; mpPreview(); } }
+
+function _mpRadioM() {
+  const v = parseFloat(String(document.getElementById('mp-radio')?.value || '').replace(',', '.'));
+  if (!(v > 0)) return 0;
+  return document.getElementById('mp-runi')?.value === 'km' ? v * 1000 : v;
+}
+
+function mpPreview() {
+  if (!MP.borr || !MP.tmp) return;
+  MP.tmp.clearLayers();
+  const b = MP.borr, col = document.getElementById('mp-color')?.value || '#0EA5E9', cat = document.getElementById('mp-cat')?.value || '';
+  const info = document.getElementById('mp-estado');
+  if (b.clase === 'punto') {
+    if (b.pt) {
+      const m = L.marker(b.pt, { draggable: true, icon: _mpIcono(cat, col) }).addTo(MP.tmp);
+      m.on('dragend', () => { const q = m.getLatLng(); b.pt = [q.lat, q.lng]; mpPreview(); });
+      const f = GEO.formatos(b.pt[0], b.pt[1]);
+      if (info) info.innerHTML = '📍 ' + f.decimal + '<br>UTM ' + f.utm + '<br><span style="color:var(--muted)">Arrastra el icono para ajustarlo.</span>';
+    } else if (info) info.textContent = 'Haz clic en el mapa o escribe las coordenadas.';
+  } else if (b.clase === 'circulo') {
+    const r = _mpRadioM();
+    const ri = document.getElementById('mp-radio-info');
+    if (ri) ri.textContent = r ? `Radio ${GEO.fmtDist(r)} · diámetro ${GEO.fmtDist(2 * r)} · área ${GEO.fmtArea(Math.PI * r * r)}` : '';
+    if (b.pt) {
+      const m = L.marker(b.pt, { draggable: true, icon: _mpIcono('Otro', col, '+') }).addTo(MP.tmp);
+      m.on('dragend', () => { const q = m.getLatLng(); b.pt = [q.lat, q.lng]; mpPreview(); });
+      if (r) L.circle(b.pt, { radius: r, color: col, weight: 2, fillOpacity: .15, dashArray: '6 6' }).addTo(MP.tmp);
+      const f = GEO.formatos(b.pt[0], b.pt[1]);
+      if (info) info.innerHTML = '📍 Centro: ' + f.decimal + '<br>UTM ' + f.utm;
+    } else if (info) info.textContent = 'Haz clic en el mapa para colocar el centro o escribe sus coordenadas.';
+  } else {
+    const v = b.vertices;
+    v.forEach((p, i) => L.circleMarker(p, { radius: 5, color: col, fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindTooltip(String(i + 1)).addTo(MP.tmp));
+    if (b.clase === 'poligono' && v.length >= 3) L.polygon(v, { color: col, weight: 2, fillOpacity: .15, dashArray: '6 6' }).addTo(MP.tmp);
+    else if (v.length >= 2) L.polyline(v, { color: col, weight: 4, dashArray: '6 6' }).addTo(MP.tmp);
+    let txt = v.length + ' vértice' + (v.length === 1 ? '' : 's');
+    if (b.clase === 'linea' && v.length >= 2) { let l = 0; for (let i = 1; i < v.length; i++) l += GEO.distancia(v[i - 1], v[i]); txt += ' · longitud ' + GEO.fmtDist(l); }
+    if (b.clase === 'poligono' && v.length >= 3) { let per = 0; for (let i = 0; i < v.length; i++) per += GEO.distancia(v[i], v[(i + 1) % v.length]); txt += ' · perímetro ' + GEO.fmtDist(per) + ' · área ' + GEO.fmtArea(GEO.areaPoligono(v)); }
+    if (info) info.textContent = v.length ? txt : 'Haz clic en el mapa para añadir vértices (mínimo ' + (b.clase === 'poligono' ? 3 : 2) + ').';
+  }
+}
+
+// ── Coordenadas escritas: se interpretan, se muestran y se avisa de posibles errores antes de colocarlas ──
+function mpAplicarCoord(forzar) {
+  if (!MP.borr) return;
+  const msg = document.getElementById('mp-coord-msg');
+  const r = GEO.interpretar(document.getElementById('mp-coord').value);
+  if (!r.ok) { msg.innerHTML = `<span style="color:var(--red)">✕ ${esc(r.error)}</span>`; return; }
+  const avisos = (r.avisos || []).slice();
+  const refs = _mpRefPuntos();
+  let lejos = false;
+  if (refs.length) {
+    const dmin = q => Math.min(...refs.map(rp => GEO.distancia(rp, q)));
+    const d = dmin([r.lat, r.lon]);
+    // Error típico: olvidar el signo (oeste ↔ este, sur ↔ norte). Se avisa si el punto «espejo» encaja mucho mejor.
+    const espejoLon = dmin([r.lat, -r.lon]), espejoLat = dmin([-r.lat, r.lon]);
+    if (d > 100000 && espejoLon < d * 0.25) { lejos = true; avisos.push(`El punto queda a ${GEO.fmtDist(d)} de lo ya registrado, pero con la longitud de signo contrario (${(-r.lon).toFixed(4)}) quedaría a ${GEO.fmtDist(espejoLon)}. ¿Falta o sobra un signo menos (E/O)?`); }
+    else if (d > 100000 && espejoLat < d * 0.25) { lejos = true; avisos.push(`El punto queda a ${GEO.fmtDist(d)} de lo ya registrado, pero con la latitud de signo contrario quedaría a ${GEO.fmtDist(espejoLat)}. ¿Falta o sobra un signo (N/S)?`); }
+    else if (d > MP_DIST_AVISO_M) { lejos = true; avisos.push(`El punto queda a ${GEO.fmtDist(d)} de lo ya registrado en este incidente. Comprueba huso, banda y signos.`); }
+  }
+  const f = GEO.formatos(r.lat, r.lon);
+  const html = `<div style="color:var(--green)">✓ ${esc(r.formato)}${r.interpretacion ? ' — ' + esc(r.interpretacion) : ''}</div>
+    <div style="font-family:var(--mono);font-size:12px">${f.decimal}<br>UTM ${f.utm}</div>` + avisos.map(a => `<div style="color:#B45309">⚠ ${esc(a)}</div>`).join('');
+  if (lejos && !forzar) {
+    msg.innerHTML = html + `<button class="btn btn-gh btn-sm" style="margin-top:4px" onclick="mpAplicarCoord(true)">Colocar de todos modos</button>`;
+    return;
+  }
+  msg.innerHTML = html;
+  const p = [r.lat, r.lon];
+  if (MP.borr.clase === 'punto' || MP.borr.clase === 'circulo') MP.borr.pt = p; else MP.borr.vertices.push(p);
+  mpPreview();
+  MP.map.setView(p, Math.max(MP.map.getZoom(), 12));
+}
+
+function mpGuardar() {
+  const b = MP.borr; if (!b) return;
+  const nombre = document.getElementById('mp-nombre').value.trim();
+  if (!nombre) { toast('Ponle un nombre', 'err'); return; }
+  const cat = document.getElementById('mp-cat').value;
+  const fecha = document.getElementById('mp-fecha').value;
+  if (b.clase === 'punto' && MP_REC.includes(cat) && !fecha) { toast('Indica la fecha y hora de la posición', 'err'); return; }
+  const datos = { id_incidente: APP.incActivo.id, id_elemento: b.id || undefined, clase: b.clase, categoria: cat, nombre,
+    color: document.getElementById('mp-color').value, nota: document.getElementById('mp-nota').value.trim(), fecha_hecho: fecha, operador: APP.operador };
+  if (b.clase === 'punto' || b.clase === 'circulo') {
+    if (!b.pt) { toast('Coloca el punto en el mapa o escribe sus coordenadas', 'err'); return; }
+    datos.geo = { lat: b.pt[0], lon: b.pt[1] };
+    if (b.clase === 'circulo') { const r = _mpRadioM(); if (!(r > 0)) { toast('Indica el radio', 'err'); return; } datos.radio_m = r; }
+    if (b.clase === 'punto') datos.posicion_actual = !!document.getElementById('mp-posact')?.checked;
+  } else {
+    const min = b.clase === 'poligono' ? 3 : 2;
+    if (b.vertices.length < min) { toast('Faltan vértices (mínimo ' + min + ')', 'err'); return; }
+    datos.geo = { coords: b.vertices };
+  }
+  gas('guardarElementoMapa', datos, res => {
+    toast(res.posicion_actualizada ? 'Guardado. Posición actual del incidente actualizada' : 'Guardado en el mapa', 'ok');
+    mpCancelar();
+    if (res.posicion_actualizada) {
+      const inc = APP.incs.find(i => i.ID_Incidente === APP.incActivo.id);
+      if (inc) { inc.Latitud = datos.geo.lat; inc.Longitud = datos.geo.lon; }
+    }
+    gas('getElementosMapa', APP.incActivo.id, r => { MP.datos = r.data || []; mpRender(); mpLista(); });
+  });
+}
+
+function mpRetirar(id) {
+  const e = MP.datos.find(x => x.id === id); if (!e) return;
+  MP.map.closePopup();
+  abrirModal('Retirar del mapa', `
+    <p>Se retirará <strong>${esc(e.nombre)}</strong>. No se borra: queda registrado quién lo retira, cuándo y por qué, y se puede restaurar.</p>
+    <div class="fg full" style="margin-top:10px"><label>Motivo *</label><input id="mp-motivo" type="text" placeholder="Ej. Posición errónea, zona desactivada…"></div>`,
+    'Retirar', 'btn-r', () => {
+      const motivo = document.getElementById('mp-motivo').value.trim();
+      if (!motivo) { toast('Indica el motivo', 'err'); return; }
+      gas('retirarElementoMapa', { id_elemento: id, motivo, operador: APP.operador }, () => {
+        cerrarModales(); toast('Retirado del mapa', 'ok');
+        gas('getElementosMapa', APP.incActivo.id, r => { MP.datos = r.data || []; mpRender(); mpLista(); });
+      });
+    });
+}
+
+function mpRestaurar(id) {
+  gas('restaurarElementoMapa', { id_elemento: id, operador: APP.operador }, () => {
+    toast('Restaurado', 'ok');
+    gas('getElementosMapa', APP.incActivo.id, r => { MP.datos = r.data || []; mpRender(); mpLista(); });
+  });
+}
+
+// ── Conversor de coordenadas ──
+function mpAbrirConversor() {
+  abrirModal('Conversor de coordenadas', `
+    <div class="info-box" style="font-size:13px">Datum <strong>WGS84 / ETRS89</strong> (equivalentes a efectos prácticos). No convierte ED50: si las coordenadas vienen de mapas antiguos en ED50, el error puede ser de 100–250 m.</div>
+    <div class="fg full"><label>Escribe unas coordenadas en cualquier formato</label>
+      <div class="fx g8"><input id="cv-texto" type="text" placeholder="38.9067, 1.4206 · 38°54'24&quot;N 1°25'14&quot;E · 31S 363054 4307609" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();mpConvertir()}">
+        <button class="btn btn-p btn-sm" onclick="mpConvertir()">Convertir</button></div></div>
+    <div class="hx-lab" style="margin-top:12px">O introduce UTM por campos (sin ambigüedades)</div>
+    <div class="fx g8 fw" style="margin-top:4px">
+      <input id="cv-huso" type="number" min="1" max="60" placeholder="Huso" style="width:80px">
+      <select id="cv-banda">${'CDEFGHJKLMNPQRSTUVWX'.split('').map(l => `<option${l === 'S' ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <input id="cv-x" type="text" placeholder="X (Este)" style="width:120px"><input id="cv-y" type="text" placeholder="Y (Norte)" style="width:130px">
+      <button class="btn btn-gh btn-sm" onclick="mpConvertirUTM()">Convertir UTM</button></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:3px">La banda indica el hemisferio: de N a X es norte; de C a M, sur. En España: S (hasta 40° N) o T (desde 40° N).</div>
+    <div id="cv-res" style="margin-top:12px"></div>`, 'Cerrar', 'btn-gh', cerrarModales);
+}
+
+function mpConvertirUTM() {
+  const h = document.getElementById('cv-huso').value, b = document.getElementById('cv-banda').value;
+  const x = document.getElementById('cv-x').value.trim(), y = document.getElementById('cv-y').value.trim();
+  document.getElementById('cv-texto').value = `${h}${b} ${x} ${y}`;
+  mpConvertir();
+}
+
+function mpConvertir() {
+  const box = document.getElementById('cv-res');
+  const r = GEO.interpretar(document.getElementById('cv-texto').value);
+  if (!r.ok) { box.innerHTML = `<div style="color:var(--red)">✕ ${esc(r.error)}</div>`; return; }
+  const f = GEO.formatos(r.lat, r.lon);
+  APP._cv = { lat: r.lat, lon: r.lon };
+  const fila = (n, v) => `<tr><td style="padding:4px 8px;font-weight:600">${n}</td><td style="padding:4px 8px;font-family:var(--mono);font-size:13px">${esc(v)}</td><td><button class="btn btn-gh btn-sm" style="padding:1px 8px" onclick="navigator.clipboard.writeText(${JSON.stringify(v).replace(/"/g, '&quot;')}).then(()=>toast('Copiado','ok'))">Copiar</button></td></tr>`;
+  const u = f.utmDetalle;
+  box.innerHTML = `<div style="color:var(--green);margin-bottom:6px">✓ Entendido como: ${esc(r.formato)}${r.interpretacion ? ' — ' + esc(r.interpretacion) : ''}</div>` +
+    (r.avisos || []).map(a => `<div style="color:#B45309;margin-bottom:4px">⚠ ${esc(a)}</div>`).join('') +
+    `<table style="width:100%;border-collapse:collapse;border:1px solid var(--border)">
+      ${fila('Decimal', f.decimal)}${fila('Grados y minutos', f.gdm)}${fila('Grados, min y seg', f.gms)}${fila('UTM', f.utm)}
+      ${u ? fila('UTM (campos)', `huso ${u.huso} · banda ${u.banda} · X ${u.este.toFixed(2)} · Y ${u.norte.toFixed(2)}`) : ''}
+    </table>
+    <div style="font-size:12px;color:var(--muted);margin-top:4px">Precisión del UTM mostrado: 1 m (el cálculo interno es de milímetros).</div>
+    <div class="fx g8 fw" style="margin-top:8px">
+      <a class="btn btn-gh btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.lat.toFixed(6)},${r.lon.toFixed(6)}">Abrir en Google Maps</a>
+      <button class="btn btn-gh btn-sm" onclick="mpVerConversion()">Ver en el mapa del incidente</button></div>`;
+}
+
+function mpVerConversion() {
+  if (!APP._cv) return;
+  if (!APP.incActivo) { toast('Selecciona un incidente para verlo en su mapa', 'err'); return; }
+  cerrarModales(); irA('mapa');
+  setTimeout(() => {
+    if (!MP.map) return;
+    MP.tmp.clearLayers();
+    L.marker([APP._cv.lat, APP._cv.lon], { icon: _mpIcono('Otro', '#F59E0B', '?') }).bindTooltip('Punto convertido (no guardado)', { permanent: true, direction: 'right', offset: [14, 0], className: 'mp-tt' }).addTo(MP.tmp);
+    MP.map.setView([APP._cv.lat, APP._cv.lon], 13);
+  }, 400);
+}
+
+// ── Exportación (KML / GeoJSON) ──
+function _mpActivos() { return MP.datos.filter(e => e.estado !== 'Retirado'); }
+function _mpCirculoPts(e) { const o = []; for (let i = 0; i < 72; i++) o.push(GEO.destino(e.geo.lat, e.geo.lon, e.radio_m, i * 5)); return o; }
+function _xml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); }
+function _kmlColor(hex, alfa) { const h = (/^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex : '#0EA5E9').slice(1); return alfa + h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2); }
+function _mpDesc(e) {
+  return [e.categoria, _mpMedidas(e), e.clase === 'punto' ? GEO.formatos(e.geo.lat, e.geo.lon).decimal + ' · UTM ' + GEO.formatos(e.geo.lat, e.geo.lon).utm : '', e.fecha_hecho ? 'Fecha: ' + _mpFechaLegible(e.fecha_hecho) : '', e.nota, 'Alta: ' + (e.operador || '') + ' ' + (e.timestamp || '')].filter(Boolean).join('\n');
+}
+
+function mpExportarKML() {
+  const act = _mpActivos(), inc = _mpInc();
+  if (!act.length && !_mpPosFicha()) { toast('No hay elementos que exportar', 'err'); return; }
+  const coords = pts => pts.map(p => `${p[1]},${p[0]},0`).join(' ');
+  let estilos = '', marcas = '';
+  const pf = _mpPosFicha();
+  if (pf) marcas += `<Placemark><name>${_xml('Posición actual — ' + (inc.Nombre || ''))}</name><description>${_xml('Posición registrada en la ficha del incidente')}</description><Point><coordinates>${pf[1]},${pf[0]},0</coordinates></Point></Placemark>`;
+  act.forEach((e, i) => {
+    const sid = 's' + i, col = e.color || MP_COLOR[e.categoria] || '#0EA5E9';
+    estilos += `<Style id="${sid}"><IconStyle><color>${_kmlColor(col, 'ff')}</color><scale>1.1</scale></IconStyle><LineStyle><color>${_kmlColor(col, 'ff')}</color><width>3</width></LineStyle><PolyStyle><color>${_kmlColor(col, '55')}</color></PolyStyle></Style>`;
+    const nom = e.clase === 'circulo' ? `${e.nombre} (radio ${GEO.fmtDist(e.radio_m)})` : e.nombre;
+    let geom = '';
+    if (e.clase === 'punto') geom = `<Point><coordinates>${e.geo.lon},${e.geo.lat},0</coordinates></Point>`;
+    else if (e.clase === 'circulo') { const r = _mpCirculoPts(e); geom = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords(r.concat([r[0]]))}</coordinates></LinearRing></outerBoundaryIs></Polygon>`; }
+    else if (e.clase === 'poligono') geom = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords(e.geo.coords.concat([e.geo.coords[0]]))}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+    else geom = `<LineString><tessellate>1</tessellate><coordinates>${coords(e.geo.coords)}</coordinates></LineString>`;
+    marcas += `<Placemark><name>${_xml(nom)}</name><description>${_xml(_mpDesc(e))}</description><styleUrl>#${sid}</styleUrl>${geom}</Placemark>`;
+  });
+  const rec = act.filter(e => e.clase === 'punto' && MP_REC.includes(e.categoria)).sort((a, b) => _mpFecha(a) - _mpFecha(b));
+  if (rec.length >= 2) {
+    const pr = rec.map(e => [e.geo.lat, e.geo.lon]); let t = 0; for (let i = 1; i < pr.length; i++) t += GEO.distancia(pr[i - 1], pr[i]);
+    estilos += `<Style id="rec"><LineStyle><color>ff555547</color><width>3</width></LineStyle></Style>`;
+    marcas += `<Placemark><name>Recorrido (${_xml(GEO.fmtDist(t))})</name><styleUrl>#rec</styleUrl><LineString><tessellate>1</tessellate><coordinates>${coords(pr)}</coordinates></LineString></Placemark>`;
+  }
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${_xml('ARGOS — ' + (inc.Nombre || 'Incidente'))}</name><description>${_xml('Exportado de ARGOS (VOST Spain) el ' + new Date().toLocaleString('es-ES'))}</description>${estilos}${marcas}</Document></kml>`;
+  _descargarTexto('Mapa_' + _slug(inc.Nombre) + '_' + new Date().toISOString().slice(0, 10) + '.kml', kml, 'application/vnd.google-earth.kml+xml');
+  toast('KML descargado', 'ok');
+}
+
+function mpExportarGeoJSON() {
+  const act = _mpActivos(), inc = _mpInc();
+  if (!act.length && !_mpPosFicha()) { toast('No hay elementos que exportar', 'err'); return; }
+  const ll = p => [p[1], p[0]];
+  const feats = act.map(e => {
+    const col = e.color || MP_COLOR[e.categoria] || '#0EA5E9';
+    let geometry;
+    if (e.clase === 'punto') geometry = { type: 'Point', coordinates: [e.geo.lon, e.geo.lat] };
+    else if (e.clase === 'circulo') { const r = _mpCirculoPts(e); geometry = { type: 'Polygon', coordinates: [r.concat([r[0]]).map(ll)] }; }
+    else if (e.clase === 'poligono') geometry = { type: 'Polygon', coordinates: [e.geo.coords.concat([e.geo.coords[0]]).map(ll)] };
+    else geometry = { type: 'LineString', coordinates: e.geo.coords.map(ll) };
+    return { type: 'Feature', geometry, properties: { nombre: e.nombre, clase: e.clase, categoria: e.categoria, radio_m: e.radio_m || null, fecha: e.fecha_hecho || null, nota: e.nota || '', operador: e.operador, 'marker-color': col, stroke: col, fill: col, 'fill-opacity': 0.2 } };
+  });
+  const pf = _mpPosFicha();
+  if (pf) feats.unshift({ type: 'Feature', geometry: { type: 'Point', coordinates: [pf[1], pf[0]] }, properties: { nombre: 'Posición actual — ' + (inc.Nombre || ''), clase: 'punto', categoria: 'Posición actual' } });
+  _descargarTexto('Mapa_' + _slug(inc.Nombre) + '_' + new Date().toISOString().slice(0, 10) + '.geojson', JSON.stringify({ type: 'FeatureCollection', features: feats }, null, 1), 'application/geo+json');
+  toast('GeoJSON descargado', 'ok');
+}
+
+function mpGuiaExportar() {
+  abrirModal('Llevar el mapa a My Maps o al visor del CNIG', `
+    <div style="font-size:14px;line-height:1.55">
+      <p>Descarga primero el <strong>KML</strong> con el botón «⬇ KML». Los círculos se exportan como polígonos de 72 lados y el radio queda en el nombre.</p>
+      <div class="hx-lab" style="margin-top:10px">Google My Maps (para imprimir o compartir)</div>
+      <ol style="margin:4px 0 8px 20px"><li>Entra en <strong>mymaps.google.com</strong> y crea un mapa nuevo.</li><li>En la capa, pulsa <strong>Importar</strong> y sube el archivo .kml (My Maps admite KML de hasta 5 MB).</li><li>Para imprimir, abre el menú del mapa y elige <strong>Imprimir mapa</strong>.</li></ol>
+      <div class="hx-lab" style="margin-top:10px">Visor Iberpix (IGN / CNIG)</div>
+      <ol style="margin:4px 0 8px 20px"><li>Abre <strong>www.ign.es/iberpix/visor</strong>.</li><li>En las herramientas de capas, carga un fichero vectorial y elige el .kml o el .geojson.</li></ol>
+      <p style="font-size:13px;color:var(--muted)">Los nombres exactos de los menús pueden cambiar en cada servicio. Todo se exporta en WGS84.</p>
+    </div>`, 'Cerrar', 'btn-gh', cerrarModales);
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
