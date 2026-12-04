@@ -5053,7 +5053,7 @@ function _renderAnalisis() {
         if (an) {
           det += `<div class="hx-lab">Resumen</div><div style="font-size:14px;margin:2px 0 8px">${esc(an.resumen || '—')}</div>`;
           if ((an.hallazgos || []).length) det += `<div class="hx-lab">Hallazgos</div>${liL(an.hallazgos.map(h => typeof h === 'string' ? { t: h, l: [] } : { t: h.texto, l: h.enlaces }))}`;
-          if ((an.cuentas_o_fuentes_clave || []).length) det += `<div class="hx-lab">Cuentas y fuentes clave</div>` + liL(an.cuentas_o_fuentes_clave.map(c => ({ t: `${c.nombre} (${c.tipo || '—'})${c.nota ? ' — ' + c.nota : ''}`, l: c.enlace ? [c.enlace] : perfilX(c.nombre) })));
+          if ((an.cuentas_o_fuentes_clave || []).length) det += `<div class="hx-lab">Cuentas y fuentes clave</div>` + liL(an.cuentas_o_fuentes_clave.map(c => ({ t: `${c.nombre} (${c.tipo || '—'})${c.nota ? ' — ' + c.nota : ''}`, l: (c.enlaces && c.enlaces.length) ? c.enlaces : (c.enlace ? [c.enlace] : perfilX(c.nombre)) })));
           if ((an.narrativas_o_bulos || []).length) det += `<div class="hx-lab">Narrativas y posibles bulos</div>` + liL(an.narrativas_o_bulos.map(n => ({ t: `[${n.riesgo || '—'}] ${n.descripcion}${n.evidencia ? ' — ' + n.evidencia : ''}`, l: n.enlaces })));
           if ((an.contradicciones_con_situacion || []).length) det += `<div class="hx-lab">Contradicciones con la situación vigente</div>${li(an.contradicciones_con_situacion)}`;
           if (an.indicios_coordinacion) det += `<div class="hx-lab">Indicios de coordinación</div><div style="font-size:14px;margin:2px 0 8px">${esc(an.indicios_coordinacion)}</div>`;
@@ -5071,7 +5071,7 @@ function _renderAnalisis() {
           if ((an.enlaces_documento || []).length) {
             det += `<details style="margin:6px 0"><summary style="cursor:pointer;font-weight:600;font-size:14px">🔗 Enlaces del documento (${an.enlaces_documento.length}) — para verificar</summary>` +
               '<ul style="margin:6px 0 8px 18px;font-size:13px">' + an.enlaces_documento.map(e => urlSegura(e.url)
-                ? `<li style="margin:3px 0;word-break:break-all"><a href="${urlSegura(e.url)}" target="_blank" rel="noopener">${esc(e.url)}</a>${e.contexto ? `<div style="color:var(--muted)">${esc(e.contexto)}</div>` : ''}</li>` : '').join('') + '</ul></details>';
+                ? `<li style="margin:3px 0;word-break:break-all"><a href="${urlSegura(e.url)}" target="_blank" rel="noopener">${esc(e.url)}</a>${(e.seccion || e.contexto) ? `<div style="color:var(--muted)">${esc((e.seccion ? e.seccion + ' · ' : '') + (e.contexto || ''))}</div>` : ''}</li>` : '').join('') + '</ul></details>';
           } else {
             det += `<div class="info-box" style="margin:6px 0">⚠ El documento no incluye enlaces, así que no se puede comprobar de dónde sale la información.</div>`;
           }
