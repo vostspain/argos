@@ -1198,6 +1198,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
       <div class="sh-title">Mapa del incidente <span id="mp-titulo" style="font-weight:400;color:var(--muted);font-size:15px;margin-left:8px"></span></div>
       <div class="fx ai g8 fw">
         <button class="btn btn-gh" onclick="mpAbrirConversor()">🧭 Conversor de coordenadas</button>
+        <button class="btn btn-gh" onclick="mpImportar()">⬆ Importar KML / GeoJSON</button>
         <button class="btn btn-gh" onclick="mpExportarKML()">⬇ KML</button>
         <button class="btn btn-gh" onclick="mpExportarGeoJSON()">⬇ GeoJSON</button>
         <button class="btn btn-gh" onclick="mpGuiaExportar()">❓ My Maps / CNIG</button>
@@ -5985,6 +5986,168 @@ function mpGuiaExportar() {
       <ol style="margin:4px 0 8px 20px"><li>Abre <strong>www.ign.es/iberpix/visor</strong>.</li><li>En las herramientas de capas, carga un fichero vectorial y elige el .kml o el .geojson.</li></ol>
       <p style="font-size:13px;color:var(--muted)">Los nombres exactos de los menús pueden cambiar en cada servicio. Todo se exporta en WGS84.</p>
     </div>`, 'Cerrar', 'btn-gh', cerrarModales);
+}
+
+// ── Importación de KML / GeoJSON ──
+const MPI = { items: [], archivo: '' };
+const MPI_MAX_VERT = 500, MPI_MAX_ELEM = 200;
+
+function _mpiHex(kmlColor) { const m = /^([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec((kmlColor || '').trim()); return m ? '#' + m[4] + m[3] + m[2] : ''; }
+function _mpiPar(lon, lat) { lon = Number(lon); lat = Number(lat); return (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) ? [lat, lon] : null; }
+function _mpiAnillo(arr) { // [[lon,lat,...],...] → [[lat,lon],...] sin vértice de cierre repetido
+  const o = []; for (const c of (arr || [])) { const p = _mpiPar(c[0], c[1]); if (!p) return null; o.push(p); }
+  if (o.length > 1 && o[0][0] === o[o.length - 1][0] && o[0][1] === o[o.length - 1][1]) o.pop();
+  return o;
+}
+function _mpiGeom(g, base, out) {
+  if (!g || !g.type) return;
+  const t = g.type;
+  if (t === 'Point') { const p = _mpiPar(g.coordinates[0], g.coordinates[1]); if (p) out.push(Object.assign({}, base, { clase: 'punto', geo: { lat: p[0], lon: p[1] } })); else out.push(Object.assign({}, base, { clase: 'punto', error: 'Coordenadas no válidas' })); }
+  else if (t === 'LineString') { const c = _mpiAnillo0(g.coordinates); out.push(Object.assign({}, base, { clase: 'linea', coords: c })); }
+  else if (t === 'Polygon') { const c = _mpiAnillo(g.coordinates && g.coordinates[0]); out.push(Object.assign({}, base, { clase: 'poligono', coords: c, huecos: (g.coordinates || []).length > 1 })); }
+  else if (t.indexOf('Multi') === 0) (g.coordinates || []).forEach(c => _mpiGeom({ type: t.slice(5), coordinates: c }, base, out));
+  else if (t === 'GeometryCollection') (g.geometries || []).forEach(x => _mpiGeom(x, base, out));
+}
+function _mpiAnillo0(arr) { const o = []; for (const c of (arr || [])) { const p = _mpiPar(c[0], c[1]); if (!p) return null; o.push(p); } return o; }
+
+function _mpiParseGeoJSON(txt) {
+  let j; try { j = JSON.parse(txt); } catch (e) { throw new Error('El archivo no es un JSON válido.'); }
+  const out = [];
+  const feat = f => {
+    const pr = f.properties || {};
+    const base = { nombre: String(pr.nombre || pr.name || pr.Name || pr.title || '').trim(), nota: String(pr.nota || pr.description || pr.desc || '').trim(), color: /^#[0-9a-fA-F]{6}$/.test(pr['marker-color'] || pr.stroke || pr.fill || '') ? (pr['marker-color'] || pr.stroke || pr.fill) : '' };
+    _mpiGeom(f.geometry, base, out);
+  };
+  if (j.type === 'FeatureCollection') (j.features || []).forEach(feat);
+  else if (j.type === 'Feature') feat(j);
+  else if (j.type) _mpiGeom(j, { nombre: '', nota: '', color: '' }, out);
+  else throw new Error('No parece un GeoJSON (falta «type»).');
+  return out;
+}
+
+function _mpiParseKML(txt) {
+  const doc = new DOMParser().parseFromString(txt, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('El archivo no es un KML válido.');
+  const estilos = {};
+  Array.from(doc.getElementsByTagName('Style')).forEach(st => {
+    const id = st.getAttribute('id'); if (!id) return;
+    const g = n => { const e = st.getElementsByTagName(n)[0]; const c = e && e.getElementsByTagName('color')[0]; return c ? _mpiHex(c.textContent) : ''; };
+    estilos[id] = g('LineStyle') || g('PolyStyle') || g('IconStyle');
+  });
+  const out = [];
+  const coordsKML = s => { const o = []; String(s || '').trim().split(/\s+/).forEach(t => { if (!t) return; const a = t.split(','); o.push([a[0], a[1]]); }); return o; };
+  const geoms = (el, base) => {
+    Array.from(el.children).forEach(h => {
+      const n = h.localName;
+      if (n === 'Point') { const c = coordsKML((h.getElementsByTagName('coordinates')[0] || {}).textContent); _mpiGeom({ type: 'Point', coordinates: c[0] || [] }, base, out); }
+      else if (n === 'LineString') _mpiGeom({ type: 'LineString', coordinates: coordsKML((h.getElementsByTagName('coordinates')[0] || {}).textContent) }, base, out);
+      else if (n === 'Polygon') { const ob = h.getElementsByTagName('outerBoundaryIs')[0]; const rings = [coordsKML(ob && (ob.getElementsByTagName('coordinates')[0] || {}).textContent)]; if (h.getElementsByTagName('innerBoundaryIs').length) rings.push([]); _mpiGeom({ type: 'Polygon', coordinates: rings }, base, out); }
+      else if (n === 'MultiGeometry') geoms(h, base);
+    });
+  };
+  Array.from(doc.getElementsByTagName('Placemark')).forEach(pm => {
+    const tx = n => { const e = Array.from(pm.children).find(c => c.localName === n); return e ? e.textContent.trim() : ''; };
+    const su = tx('styleUrl').replace(/^#/, '');
+    let col = estilos[su] || '';
+    const inl = Array.from(pm.children).find(c => c.localName === 'Style');
+    if (inl) { const c = inl.getElementsByTagName('color')[0]; if (c) col = _mpiHex(c.textContent) || col; }
+    geoms(pm, { nombre: tx('name'), nota: tx('description').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), color: col });
+  });
+  return out;
+}
+
+function mpImportar() {
+  if (!APP.incActivo) { toast('Selecciona un incidente', 'err'); return; }
+  if (_mpCerrado()) { toast('El incidente está cerrado: el mapa es de solo lectura', 'err'); return; }
+  MPI.items = [];
+  abrirModal('Importar al mapa (KML o GeoJSON)', `
+    <div class="info-box" style="font-size:13px">Admite <strong>.kml</strong>, <strong>.geojson</strong> y <strong>.json</strong> con puntos, líneas y polígonos (WGS84). Los <strong>.kmz</strong> son archivos comprimidos: en My Maps, usa «Exportar a KML» o descomprímelo. Antes de guardar verás una vista previa y eliges qué importar.</div>
+    <div class="fg full"><label>Archivo</label><input id="mpi-file" type="file" accept=".kml,.geojson,.json,application/json,application/vnd.google-earth.kml+xml" onchange="mpiLeer(this)"></div>
+    <div id="mpi-prev" style="margin-top:10px"></div>`, 'Importar seleccionados', 'btn-p', () => mpiGuardar());
+}
+
+function mpiLeer(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const box = document.getElementById('mpi-prev');
+  if (f.size > 8 * 1024 * 1024) { box.innerHTML = '<div style="color:var(--red)">✕ El archivo supera 8 MB.</div>'; return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const txt = String(rd.result || '');
+      if (txt.slice(0, 2) === 'PK') throw new Error('Es un archivo comprimido (.kmz). Expórtalo como KML o descomprímelo.');
+      const t = txt.replace(/^﻿/, '').trim();
+      let it = t.charAt(0) === '<' ? _mpiParseKML(t) : _mpiParseGeoJSON(t);
+      if (!it.length) throw new Error('No se ha encontrado ningún punto, línea ni polígono.');
+      MPI.archivo = f.name;
+      let extra = '';
+      if (it.length > MPI_MAX_ELEM) { extra = `El archivo tiene ${it.length} elementos; se muestran los primeros ${MPI_MAX_ELEM}.`; it = it.slice(0, MPI_MAX_ELEM); }
+      const refs = _mpRefPuntos();
+      it.forEach((x, i) => {
+        x.sel = true; x.avisos = [];
+        if (!x.nombre) x.nombre = (x.clase === 'punto' ? 'Punto ' : x.clase === 'linea' ? 'Línea ' : 'Polígono ') + (i + 1);
+        x.categoria = MP_CAT[x.clase][MP_CAT[x.clase].length - 1];
+        if (x.clase !== 'punto') {
+          const min = x.clase === 'poligono' ? 3 : 2;
+          if (!x.coords || x.coords.length < min) { x.error = x.error || 'Geometría incompleta'; }
+          else if (x.coords.length > MPI_MAX_VERT) { const n = x.coords.length, k = (n - 1) / (MPI_MAX_VERT - 1); x.coords = Array.from({ length: MPI_MAX_VERT }, (_, q) => x.coords[Math.round(q * k)]); x.avisos.push(`Simplificado de ${n} a ${MPI_MAX_VERT} vértices`); }
+          if (x.huecos) x.avisos.push('Se ignoran los huecos interiores');
+        }
+        if (x.error) x.sel = false;
+        else if (refs.length) {
+          const p = x.clase === 'punto' ? [x.geo.lat, x.geo.lon] : x.coords[0];
+          const d = Math.min(...refs.map(r => GEO.distancia(r, p)));
+          if (d > MP_DIST_AVISO_M) x.avisos.push('A ' + GEO.fmtDist(d) + ' de lo ya registrado');
+        }
+      });
+      MPI.items = it;
+      mpiPintar(extra);
+    } catch (e) { MPI.items = []; box.innerHTML = `<div style="color:var(--red)">✕ ${esc(e.message)}</div>`; }
+  };
+  rd.onerror = () => { box.innerHTML = '<div style="color:var(--red)">✕ No se ha podido leer el archivo.</div>'; };
+  rd.readAsText(f);
+}
+
+function mpiPintar(extra) {
+  const box = document.getElementById('mpi-prev'); if (!box) return;
+  const nom = { punto: 'Punto', linea: 'Línea', poligono: 'Polígono' };
+  box.innerHTML = (extra ? `<div style="color:#B45309;margin-bottom:6px">⚠ ${esc(extra)}</div>` : '') +
+    `<div style="font-size:13px;margin-bottom:6px"><strong>${MPI.items.length}</strong> elementos en «${esc(MPI.archivo)}». <a href="#" onclick="mpiTodos(true);return false">Todos</a> · <a href="#" onclick="mpiTodos(false);return false">Ninguno</a></div>
+    <div style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:6px">` +
+    MPI.items.map((x, i) => `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-bottom:1px solid var(--border);${x.error ? 'opacity:.55' : ''}">
+      <input type="checkbox" ${x.sel ? 'checked' : ''} ${x.error ? 'disabled' : ''} onchange="MPI.items[${i}].sel=this.checked" style="margin-top:4px">
+      <div style="flex:1;min-width:0"><input type="text" value="${esc(x.nombre)}" maxlength="150" onchange="MPI.items[${i}].nombre=this.value" style="width:100%;font-weight:600">
+        <div style="font-size:12px;color:var(--muted);margin-top:2px">${nom[x.clase]}${x.coords ? ' · ' + (x.coords.length) + ' vértices' : ''}
+          · <select onchange="MPI.items[${i}].categoria=this.value" style="font-size:12px">${MP_CAT[x.clase].map(c => `<option${c === x.categoria ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        ${x.error ? `<div style="color:var(--red);font-size:12px">✕ ${esc(x.error)}</div>` : ''}
+        ${(x.avisos || []).map(a => `<div style="color:#B45309;font-size:12px">⚠ ${esc(a)}</div>`).join('')}</div></div>`).join('') + '</div>';
+}
+function mpiTodos(v) { MPI.items.forEach(x => { if (!x.error) x.sel = v; }); mpiPintar(); }
+
+function mpiGuardar() {
+  const sel = MPI.items.filter(x => x.sel && !x.error);
+  if (!sel.length) { toast('No hay elementos seleccionados', 'err'); return; }
+  const lote = sel.map(x => ({ id_incidente: APP.incActivo.id, clase: x.clase, categoria: x.categoria, nombre: (x.nombre || '').trim() || 'Sin nombre',
+    color: x.color || MP_COLOR[x.categoria] || '#0EA5E9', nota: ((x.nota ? x.nota + ' · ' : '') + 'Importado de ' + MPI.archivo).slice(0, 1000), operador: APP.operador,
+    geo: x.clase === 'punto' ? x.geo : { coords: x.coords } }));
+  const TAM = 15; let ok = 0, fallos = [], pos = 0;
+  const box = document.getElementById('mpi-prev');
+  const sig = () => {
+    if (pos >= lote.length) {
+      cerrarModales();
+      toast(`Importados ${ok} de ${lote.length}` + (fallos.length ? ` · ${fallos.length} con error` : ''), fallos.length ? 'err' : 'ok');
+      if (fallos.length) console.warn('Importación con errores', fallos);
+      MP.centrado = false;
+      gas('getElementosMapa', APP.incActivo.id, r => { MP.datos = r.data || []; mpRender(); mpLista(); });
+      return;
+    }
+    const parte = lote.slice(pos, pos + TAM);
+    if (box) box.innerHTML = `<div class="info-box">Guardando ${Math.min(pos + TAM, lote.length)} de ${lote.length}… no cierres la ventana.</div>`;
+    gas('guardarElementosMapaLote', { id_incidente: APP.incActivo.id, elementos: parte }, r => {
+      ok += r.guardados || 0; (r.errores || []).forEach(e => fallos.push({ nombre: parte[e.i] && parte[e.i].nombre, error: e.error }));
+      pos += TAM; sig();
+    }, () => { fallos.push({ error: 'Fallo de comunicación' }); pos = lote.length; sig(); }, 120000);
+  };
+  sig();
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
