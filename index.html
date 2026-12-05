@@ -649,6 +649,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     <span id="ib-nombre">—</span>
     <span id="ib-id">—</span>
     <div style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn btn-gh btn-sm" onclick="abrirNotaActivacion()">📰 Nota de activación</button>
       <button class="btn btn-gh btn-sm" onclick="abrirPodcast()">🎙 Podcast</button>
       <button class="btn btn-gh btn-sm" onclick="APP.incActivo=null;ocultarBanner()">× Deseleccionar</button>
     </div>
@@ -1855,7 +1856,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarNotaActivacion: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -6385,6 +6386,31 @@ function pcContar() {
   const i = document.getElementById('pc-info'); i.style.display = 'block';
   const seg = Math.round(n / 2.3);   // ≈ 138 palabras por minuto
   i.innerHTML = `${n} palabras · ≈ ${Math.floor(seg / 60)} min ${('0' + (seg % 60)).slice(-2)} s de locución` + (n > PC_MAX ? ' <span style="color:var(--red)">⚠ supera los 2 minutos</span>' : ' <span style="color:var(--green)">✓ dentro de los 2 minutos</span>');
+}
+
+
+// ═══ NOTA DE ACTIVACIÓN ══════════════════════════════════════
+function abrirNotaActivacion() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  abrirModal('Nota de activación · ' + (APP.incActivo.nombre || ''), `
+    <div id="na-estado" class="info-box" style="font-size:13px">Redactando la nota… puede tardar un minuto.</div>
+    <div id="na-adv"></div>
+    <textarea id="na-texto" rows="18" style="width:100%;display:none;font-size:14px;line-height:1.5"></textarea>
+    <div class="fx g8" style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="naGenerar()">↻ Volver a generar</button></div>`,
+    'Copiar nota', 'btn-p', () => {
+      const t = document.getElementById('na-texto').value; if (!t.trim()) return;
+      navigator.clipboard.writeText(t).then(() => toast('Nota copiada', 'ok'), () => toast('No se pudo copiar', 'err'));
+    });
+  naGenerar();
+}
+function naGenerar() {
+  const e = document.getElementById('na-estado'), t = document.getElementById('na-texto'), a = document.getElementById('na-adv');
+  e.style.display = 'block'; e.textContent = 'Redactando la nota… puede tardar un minuto.'; t.style.display = 'none'; a.innerHTML = '';
+  gas('generarNotaActivacion', { id_incidente: APP.incActivo.id, operador: APP.operador }, r => {
+    t.value = r.texto; t.style.display = 'block';
+    e.innerHTML = `Basada en la ficha del incidente, ${r.publicadas} comunicación(es) publicada(s) y ${r.organismos} organismo(s) oficial(es) vinculado(s). <strong>Revísala y corrígela</strong> antes de difundirla.`;
+    a.innerHTML = (r.advertencias || []).map(x => `<div style="color:#B45309;font-size:13px;margin:4px 0">⚠ ${esc(x)}</div>`).join('');
+  }, err => { e.textContent = (err && err.error) || 'No se pudo generar la nota.'; });
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
