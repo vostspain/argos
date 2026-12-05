@@ -648,7 +648,8 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     <span class="ib-label">Incidente activo</span>
     <span id="ib-nombre">—</span>
     <span id="ib-id">—</span>
-    <div style="margin-left:auto">
+    <div style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn btn-gh btn-sm" onclick="abrirPodcast()">🎙 Podcast</button>
       <button class="btn btn-gh btn-sm" onclick="APP.incActivo=null;ocultarBanner()">× Deseleccionar</button>
     </div>
   </div>
@@ -1854,7 +1855,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -6352,6 +6353,39 @@ function srEnvToggle() {
 }
 
 function srDesdeNarrativa(idNar) { irA('sitrep'); setTimeout(() => srGenerar(idNar), 300); }
+
+
+// ═══ PODCAST DEL INCIDENTE ═══════════════════════════════════
+function abrirPodcast() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  abrirModal('Guion de podcast · ' + (APP.incActivo.nombre || ''), `
+    <div id="pc-estado" class="info-box" style="font-size:13px">Generando el guion con lo ya publicado… puede tardar unos segundos.</div>
+    <textarea id="pc-texto" rows="14" style="width:100%;display:none;font-size:15px;line-height:1.5" oninput="pcContar()"></textarea>
+    <div id="pc-info" style="font-size:13px;margin-top:6px;display:none"></div>
+    <div class="fx g8" style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="pcGenerar()">↻ Volver a generar</button></div>`,
+    'Copiar texto', 'btn-p', () => {
+      const t = document.getElementById('pc-texto').value; if (!t.trim()) return;
+      navigator.clipboard.writeText(t).then(() => { toast('Guion copiado', 'ok'); }, () => toast('No se pudo copiar', 'err'));
+    });
+  pcGenerar();
+}
+function pcGenerar() {
+  const e = document.getElementById('pc-estado'), t = document.getElementById('pc-texto');
+  e.style.display = 'block'; e.textContent = 'Generando el guion con lo ya publicado… puede tardar unos segundos.'; t.style.display = 'none';
+  gas('generarPodcastIncidente', { id_incidente: APP.incActivo.id, operador: APP.operador }, r => {
+    PC_MAX = r.max_palabras || 270;
+    t.value = r.texto; t.style.display = 'block';
+    e.innerHTML = `Basado en ${r.publicadas} comunicación(es) publicada(s); la última, del ${esc(r.ultima)}. <strong>Revisa y corrige</strong> antes de grabarlo o difundirlo.`;
+    pcContar();
+  }, err => { e.textContent = (err && err.error) || 'No se pudo generar el guion.'; });
+}
+let PC_MAX = 270;
+function pcContar() {
+  const n = (document.getElementById('pc-texto').value.trim().match(/\S+/g) || []).length;
+  const i = document.getElementById('pc-info'); i.style.display = 'block';
+  const seg = Math.round(n / 2.3);   // ≈ 138 palabras por minuto
+  i.innerHTML = `${n} palabras · ≈ ${Math.floor(seg / 60)} min ${('0' + (seg % 60)).slice(-2)} s de locución` + (n > PC_MAX ? ' <span style="color:var(--red)">⚠ supera los 2 minutos</span>' : ' <span style="color:var(--green)">✓ dentro de los 2 minutos</span>');
+}
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
 document.addEventListener('DOMContentLoaded', init);
