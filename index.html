@@ -649,6 +649,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     <span id="ib-nombre">—</span>
     <span id="ib-id">—</span>
     <div style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn btn-gh btn-sm" onclick="informeSlackAhora()">💬 Informe a Slack</button>
       <button class="btn btn-gh btn-sm" onclick="abrirNotaActivacion()">📰 Nota de activación</button>
       <button class="btn btn-gh btn-sm" onclick="abrirPodcast()">🎙 Podcast</button>
       <button class="btn btn-gh btn-sm" onclick="APP.incActivo=null;ocultarBanner()">× Deseleccionar</button>
@@ -1216,6 +1217,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
         <button class="btn btn-gh" onclick="mpAbrirConversor()">🧭 Conversor de coordenadas</button>
         <button class="btn btn-gh" onclick="mpImportar()">⬆ Importar KML / GeoJSON</button>
         <button class="btn btn-gh" onclick="mpExportarKML()">⬇ KML</button>
+        <button class="btn btn-gh" onclick="mpExportarKML(true)">💬 KML a Slack</button>
         <button class="btn btn-gh" onclick="mpExportarGeoJSON()">⬇ GeoJSON</button>
         <button class="btn btn-gh" onclick="mpGuiaExportar()">❓ My Maps / CNIG</button>
       </div>
@@ -2720,7 +2722,7 @@ function copiarDraft() {
 
 function marcarPublicado() {
   if (!APP.actSelId) return;
-  gas('marcarPublicado', APP.actSelId, () => { toast('Marcado como publicado', 'ok'); recargarListaActs(); });
+  gas('marcarPublicado', { id: APP.actSelId, operador: APP.operador }, () => { toast('Marcado como publicado', 'ok'); recargarListaActs(); });
 }
 
 // Recarga solo la lista de actualizaciones sin resetear el panel de borradores
@@ -2992,7 +2994,7 @@ function guardarNarrativa() {
 }
 
 function marcarDesmentidoPublicado(idNarrativa) {
-  gas('marcarDesmentidoPublicado', idNarrativa, () => {
+  gas('marcarDesmentidoPublicado', { id: idNarrativa, operador: APP.operador }, () => {
     toast('Desmentido marcado como publicado', 'ok');
     cargarNarrativas();
     cargarDashboard(); // actualiza el badge
@@ -5954,7 +5956,7 @@ function _mpDesc(e) {
   return [e.categoria, _mpMedidas(e), e.clase === 'punto' ? GEO.formatos(e.geo.lat, e.geo.lon).decimal + ' · UTM ' + GEO.formatos(e.geo.lat, e.geo.lon).utm : '', e.fecha_hecho ? 'Fecha: ' + _mpFechaLegible(e.fecha_hecho) : '', e.nota, 'Alta: ' + (e.operador || '') + ' ' + (e.timestamp || '')].filter(Boolean).join('\n');
 }
 
-function mpExportarKML() {
+function mpExportarKML(aSlack) {
   const act = _mpActivos(), inc = _mpInc();
   if (!act.length && !_mpPosFicha()) { toast('No hay elementos que exportar', 'err'); return; }
   const coords = pts => pts.map(p => `${p[1]},${p[0]},0`).join(' ');
@@ -5979,6 +5981,7 @@ function mpExportarKML() {
     marcas += `<Placemark><name>Recorrido (${_xml(GEO.fmtDist(t))})</name><styleUrl>#rec</styleUrl><LineString><tessellate>1</tessellate><coordinates>${coords(pr)}</coordinates></LineString></Placemark>`;
   }
   const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${_xml('ARGOS — ' + (inc.Nombre || 'Incidente'))}</name><description>${_xml('Exportado de ARGOS (VOST Spain) el ' + new Date().toLocaleString('es-ES'))}</description>${estilos}${marcas}</Document></kml>`;
+  if (aSlack) { subirTextoSlack('Mapa_' + _slug(inc.Nombre), kml, '🗺 KML del mapa del incidente (' + act.length + ' elementos activos).', '.kml', 'application/vnd.google-earth.kml+xml'); return; }
   _descargarTexto('Mapa_' + _slug(inc.Nombre) + '_' + new Date().toISOString().slice(0, 10) + '.kml', kml, 'application/vnd.google-earth.kml+xml');
   toast('KML descargado', 'ok');
 }
@@ -6168,7 +6171,7 @@ function mpiGuardar() {
     }
     const parte = lote.slice(pos, pos + TAM);
     if (box) box.innerHTML = `<div class="info-box">Guardando ${Math.min(pos + TAM, lote.length)} de ${lote.length}… no cierres la ventana.</div>`;
-    gas('guardarElementosMapaLote', { id_incidente: APP.incActivo.id, elementos: parte }, r => {
+    gas('guardarElementosMapaLote', { id_incidente: APP.incActivo.id, archivo: MPI.archivo, elementos: parte }, r => {
       ok += r.guardados || 0; (r.errores || []).forEach(e => fallos.push({ nombre: parte[e.i] && parte[e.i].nombre, error: e.error }));
       pos += TAM; sig();
     }, () => { fallos.push({ error: 'Fallo de comunicación' }); pos = lote.length; sig(); }, 120000);
@@ -6367,6 +6370,7 @@ function abrirPodcast() {
     'Copiar texto', 'btn-p', () => {
       const t = document.getElementById('pc-texto').value; if (!t.trim()) return;
       navigator.clipboard.writeText(t).then(() => { toast('Guion copiado', 'ok'); }, () => toast('No se pudo copiar', 'err'));
+      subirTextoSlack('Guion_podcast', t, '🎙 Guion de podcast copiado para su difusión.');
     });
   pcGenerar();
 }
@@ -6400,6 +6404,7 @@ function abrirNotaActivacion() {
     'Copiar nota', 'btn-p', () => {
       const t = document.getElementById('na-texto').value; if (!t.trim()) return;
       navigator.clipboard.writeText(t).then(() => toast('Nota copiada', 'ok'), () => toast('No se pudo copiar', 'err'));
+      subirTextoSlack('Nota_activacion', t, '📰 Nota de activación copiada para su difusión.');
     });
   naGenerar();
 }
@@ -6411,6 +6416,19 @@ function naGenerar() {
     e.innerHTML = `Basada en la ficha del incidente, ${r.publicadas} comunicación(es) publicada(s) y ${r.organismos} organismo(s) oficial(es) vinculado(s). <strong>Revísala y corrígela</strong> antes de difundirla.`;
     a.innerHTML = (r.advertencias || []).map(x => `<div style="color:#B45309;font-size:13px;margin:4px 0">⚠ ${esc(x)}</div>`).join('');
   }, err => { e.textContent = (err && err.error) || 'No se pudo generar la nota.'; });
+}
+
+
+// ═══ SLACK: archivos e informe bajo demanda ══════════════════
+function subirTextoSlack(base, texto, comentario, ext, mime) {
+  if (!APP.incActivo) return;
+  const f = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  gas('subirArchivoSlack', { id_incidente: APP.incActivo.id, nombre: base + '_' + f + (ext || '.txt'), contenido: texto, mime: mime || 'text/plain', comentario, operador: APP.operador },
+    () => toast('Guardado también en el canal de Slack', 'info'), null, 60000);
+}
+function informeSlackAhora() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  gas('enviarInformeSituacionSlack', APP.incActivo.id, () => toast('Informe de situación enviado a Slack', 'ok'));
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
