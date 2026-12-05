@@ -370,7 +370,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
 .mp-cursor{position:absolute;left:8px;bottom:8px;z-index:1000;background:rgba(255,255,255,.9);font:12px var(--mono);padding:2px 6px;border-radius:4px;pointer-events:none}
 .mp-tt{background:rgba(255,255,255,.92);border:1px solid #94A3B8;font-size:12px;font-weight:600;padding:1px 5px;box-shadow:none}
 @media(max-width:1000px){.mp-wrap{grid-template-columns:1fr;height:auto}.mp-mapbox{height:65vh}}
-#mapa-dashboard{height:280px;border-radius:var(--rl);overflow:hidden;border:1px solid var(--border)}
+#mapa-dashboard{height:calc(100vh - 300px);min-height:420px;border-radius:var(--rl);overflow:hidden;border:1px solid var(--border)}
 #mapa-mini{height:280px;border-radius:var(--r);overflow:hidden;border:1.5px solid var(--border);margin-top:8px}
 .leaflet-popup-content-wrapper{font-family:var(--sans);font-size:14px;border-radius:8px!important;box-shadow:0 4px 16px rgba(0,0,0,.15)!important}
 .leaflet-popup-content{margin:10px 14px!important;line-height:1.5}
@@ -1619,6 +1619,7 @@ function renderizarMarcadores(incs) {
 
 function inicializarMapaDashboard(datosIniciales) {
   if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); return; }
+  window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
