@@ -78,6 +78,7 @@ body{display:flex}
 /* ── INCIDENT BANNER ── */
 #inc-banner{display:none;background:var(--primary-dim);border-bottom:1px solid var(--border);padding:8px 22px;display:none;align-items:center;gap:12px}
 #inc-banner.show{display:flex}
+#inc-banner.sim{background:#FEE2E2;border-bottom:2px solid #DC2626}
 .ib-label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 #ib-nombre{font-weight:600;color:var(--primary)}
 #ib-id{font-family:var(--mono);font-size:13px;color:var(--muted)}
@@ -600,6 +601,10 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </button>
 
     <div class="sb-sec">Inteligencia</div>
+    <button class="nb" data-v="simulacros" onclick="irA('simulacros')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3"/><line x1="7.5" y1="15" x2="16.5" y2="15"/></svg>
+      <span class="lbl">Simulacros</span>
+    </button>
     <button class="nb" data-v="sitrep" onclick="irA('sitrep')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
       <span class="lbl">SITREP</span>
@@ -1199,6 +1204,15 @@ input[type=range]{flex:1;accent-color:var(--primary)}
     </div>
   </section>
 
+  <!-- ═══ SIMULACROS ═══ -->
+  <section class="view" id="view-simulacros">
+    <div class="sh"><div class="sh-title">Simulacros <span style="font-weight:400;color:var(--muted);font-size:14px;margin-left:8px">ejercicios sin efectos en canales reales</span></div>
+      <button class="btn btn-p" onclick="smNuevo()">＋ Nuevo simulacro</button></div>
+    <div id="sm-nuevo" style="display:none"></div>
+    <div id="sm-lista"></div>
+    <div id="sm-control" style="display:none;margin-top:16px"></div>
+  </section>
+
   <!-- ═══ SITREP DE INTELIGENCIA ═══ -->
   <section class="view" id="view-sitrep">
     <div class="sh"><div class="sh-title">SITREP de inteligencia</div></div>
@@ -1761,7 +1775,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', simulacros:'Simulacros'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -1778,6 +1792,7 @@ function irA(v) {
   }
   if (v === 'lecciones')    cargarLecciones();
   if (v === 'dashboard')    cargarDashboard();
+  if (v === 'simulacros')   cargarSimulacros();
   if (v === 'incidentes')  cargarIncidentes();
   if (v === 'admin')       cargarAdmin();
   if (v === 'inteligencia') cargarInteligencia();
@@ -1820,6 +1835,7 @@ function setIncActivo(inc) {
   document.getElementById('ib-nombre').textContent = inc.Nombre || '—';
   document.getElementById('ib-id').textContent = inc.ID_Incidente;
   document.getElementById('inc-banner').classList.add('show');
+  document.getElementById('inc-banner').classList.toggle('sim', inc.Simulacro === 'Sí');
 }
 
 function ocultarBanner() {
@@ -1858,7 +1874,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarNotaActivacion: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, generarNotaActivacion: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -6429,6 +6445,203 @@ function subirTextoSlack(base, texto, comentario, ext, mime) {
 function informeSlackAhora() {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
   gas('enviarInformeSituacionSlack', APP.incActivo.id, () => toast('Informe de situación enviado a Slack', 'ok'));
+}
+
+// ═══ MÓDULO DE SIMULACROS ════════════════════════════════════
+const SM = { lista: [], inc: null, iny: [], esc: null, oculto: false, timer: null };
+const SM_TIPOS_INY = ['Publicación en redes', 'Mensaje de autoridad', 'Dato de campo', 'Medios de comunicación', 'Instrucción de la dirección', 'Cambio de situación'];
+const SM_ICONO = { 'Publicación en redes': '💬', 'Mensaje de autoridad': '🏛', 'Dato de campo': '📍', 'Medios de comunicación': '📰', 'Instrucción de la dirección': '🎯', 'Cambio de situación': '🔔' };
+const SM_BADGE = { 'Pendiente': 'bx-m', 'Lanzado': 'bx-a', 'Respondido': 'bx-g', 'Descartado': 'bx-m' };
+
+function cargarSimulacros() {
+  gas('getIncidentes', undefined, r => {
+    APP.incs = r.data || [];
+    SM.lista = APP.incs.filter(i => i.Simulacro === 'Sí');
+    if (SM.inc) { const f = SM.lista.find(i => i.ID_Incidente === SM.inc.ID_Incidente); if (f) SM.inc = f; }
+    smRenderLista();
+    if (SM.inc) smAbrir(SM.inc.ID_Incidente, true);
+  });
+}
+
+function smRenderLista() {
+  const box = document.getElementById('sm-lista');
+  const l = [...SM.lista].reverse();
+  box.innerHTML = l.length ? l.map(i => `<div class="alert-card" style="margin:6px 0;cursor:pointer;${i.Estado === 'Cerrado' ? 'opacity:.6' : ''}" onclick="smAbrir('${i.ID_Incidente}')">
+    <div class="fx ai g8 fw"><strong style="flex:1;min-width:220px">${esc(i.Nombre)}</strong><span class="bx ${i.Estado === 'Cerrado' ? 'bx-m' : 'bx-a'}">${esc(i.Estado)}</span>
+      <span class="bx bx-m">${esc(i.Gravedad || '')}</span><span style="font-size:12px;color:var(--muted)">${esc(i.Timestamp)}</span></div></div>`).join('')
+    : '<div style="font-size:13px;color:var(--muted);margin:6px 0">Aún no hay simulacros. Crea el primero con «Nuevo simulacro».</div>';
+}
+
+// ── Creación del escenario ──
+function smNuevo() {
+  document.getElementById('sm-nuevo').style.display = 'block';
+  document.getElementById('sm-nuevo').innerHTML = `<div class="card" style="padding:14px;margin-bottom:14px">
+    <div class="card-title">Nuevo simulacro</div>
+    <div class="fg full"><label>Describe el supuesto (qué ocurre y dónde)</label>
+      <textarea id="sm-desc" rows="3" placeholder="Ej. Incendio en una nave de almacenamiento químico en la zona portuaria de Santurtzi; a los 20 minutos empieza a circular un bulo de evacuación."></textarea></div>
+    <div class="fx g8 fw ai">
+      <div class="fg"><label>Duración (min)</label><input id="sm-dur" type="number" min="15" max="240" value="60" style="width:100px"></div>
+      <div class="fg"><label>Nº de inyectos</label><input id="sm-num" type="number" min="5" max="14" value="8" style="width:100px"></div>
+      <button class="btn btn-p" onclick="smGenerar()">✨ Proponer escenario con IA</button>
+      <button class="btn btn-gh" onclick="smEnBlanco()">Empezar en blanco</button>
+      <button class="btn btn-gh" onclick="smCancelarNuevo()">Cancelar</button></div>
+    <div id="sm-editor"></div></div>`;
+}
+function smCancelarNuevo() { SM.esc = null; document.getElementById('sm-nuevo').style.display = 'none'; document.getElementById('sm-nuevo').innerHTML = ''; }
+function smGenerar() {
+  const d = document.getElementById('sm-desc').value.trim();
+  if (d.length < 15) { toast('Describe el supuesto con algo más de detalle', 'err'); return; }
+  toast('Preparando el escenario con IA… puede tardar un minuto', 'info');
+  gas('generarEscenarioSimulacro', { descripcion: d, duracion_min: document.getElementById('sm-dur').value, num_inyectos: document.getElementById('sm-num').value }, r => {
+    SM.esc = r.escenario; smRenderEditor(); toast('Escenario propuesto: revísalo y edítalo', 'ok');
+  }, null, 180000);
+}
+function smEnBlanco() { SM.esc = { nombre: '', tipo: '', ubicacion: '', gravedad: 'Nivel 0', situacion: '', duracion_min: 60, inyectos: [] }; smRenderEditor(); }
+
+function smRenderEditor() {
+  const e = SM.esc, box = document.getElementById('sm-editor'); if (!e) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="hx-lab" style="margin-top:14px">Escenario</div>
+    <div class="fgr">
+      <div class="fg full"><label>Nombre del supuesto *</label><input id="se-nombre" type="text" maxlength="120" value="${esc(e.nombre)}"></div>
+      <div class="fg"><label>Tipo de incidente</label><select id="se-tipo"><option value="">—</option>${tiposSelect(e.tipo)}</select></div>
+      <div class="fg"><label>Nivel inicial</label><select id="se-grav">${['Nivel 0', 'Nivel 1', 'Nivel 2', 'Nivel 3'].map(n => `<option${n === e.gravedad ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="fg full"><label>Ubicación</label><input id="se-ubi" type="text" value="${esc(e.ubicacion)}"></div>
+      <div class="fg full"><label>Situación inicial</label><textarea id="se-sit" rows="3">${esc(e.situacion)}</textarea></div></div>
+    <div class="hx-lab" style="margin-top:12px">Inyectos (${e.inyectos.length})</div>
+    ${e.inyectos.map((x, i) => `<div style="border:1px solid var(--border);border-radius:6px;padding:8px;margin:6px 0">
+      <div class="fx g8 fw ai"><input id="si-min-${i}" type="number" min="0" value="${esc(x.minuto)}" style="width:70px" title="Minuto"> <span style="font-size:12px;color:var(--muted)">min</span>
+        <select id="si-tipo-${i}">${SM_TIPOS_INY.map(t => `<option${t === x.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <input id="si-org-${i}" type="text" placeholder="Origen (cuenta o fuente ficticia)" value="${esc(x.origen)}" style="flex:1;min-width:160px">
+        <label style="font-size:13px"><input type="checkbox" id="si-bulo-${i}" ${x.es_bulo ? 'checked' : ''}> es bulo</label>
+        <button class="btn btn-gh btn-sm" onclick="smQuitarIny(${i})">✕</button></div>
+      <input id="si-tit-${i}" type="text" placeholder="Título breve" value="${esc(x.titulo)}" style="width:100%;margin-top:4px">
+      <textarea id="si-con-${i}" rows="2" placeholder="Contenido tal como lo vería el equipo" style="width:100%;margin-top:4px">${esc(x.contenido)}</textarea>
+      <input id="si-res-${i}" type="text" placeholder="Respuesta esperada (solo para la dirección)" value="${esc(x.respuesta_esperada)}" style="width:100%;margin-top:4px"></div>`).join('')}
+    <div class="fx g8 fw" style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="smAddIny()">＋ Añadir inyecto</button>
+      <button class="btn btn-p" onclick="smCrear()">✔ Crear simulacro</button></div>`;
+}
+function smLeerEditor() {
+  const e = SM.esc; if (!e) return;
+  const v = id => (document.getElementById(id) || {}).value || '';
+  e.nombre = v('se-nombre').trim(); e.tipo = v('se-tipo'); e.gravedad = v('se-grav'); e.ubicacion = v('se-ubi').trim(); e.situacion = v('se-sit').trim();
+  e.inyectos = e.inyectos.map((x, i) => ({ minuto: Number(v('si-min-' + i)) || 0, tipo: v('si-tipo-' + i), origen: v('si-org-' + i).trim(), titulo: v('si-tit-' + i).trim(),
+    contenido: v('si-con-' + i).trim(), es_bulo: !!(document.getElementById('si-bulo-' + i) || {}).checked, respuesta_esperada: v('si-res-' + i).trim() }));
+}
+function smAddIny() { smLeerEditor(); SM.esc.inyectos.push({ minuto: 0, tipo: SM_TIPOS_INY[0], origen: '', titulo: '', contenido: '', es_bulo: false, respuesta_esperada: '' }); smRenderEditor(); }
+function smQuitarIny(i) { smLeerEditor(); SM.esc.inyectos.splice(i, 1); smRenderEditor(); }
+function smCrear() {
+  smLeerEditor();
+  if (!SM.esc.nombre) { toast('Ponle un nombre al supuesto', 'err'); return; }
+  const vacios = SM.esc.inyectos.filter(x => !x.contenido).length;
+  if (vacios) { toast('Hay ' + vacios + ' inyecto(s) sin contenido', 'err'); return; }
+  gas('crearSimulacro', { escenario: SM.esc, operador: APP.operador }, r => {
+    toast('Simulacro creado. Nada de lo que ocurra en él saldrá a canales reales.', 'ok');
+    smCancelarNuevo();
+    gas('getIncidentes', undefined, rr => { APP.incs = rr.data || []; SM.lista = APP.incs.filter(i => i.Simulacro === 'Sí'); smRenderLista(); smAbrir(r.id); });
+  });
+}
+
+// ── Control del ejercicio ──
+function smAbrir(id, sinSeleccion) {
+  const inc = (APP.incs || []).find(i => i.ID_Incidente === id); if (!inc) return;
+  SM.inc = inc;
+  if (!sinSeleccion || !APP.incActivo || APP.incActivo.id !== id) setIncActivo(inc);
+  gas('getInyectos', id, r => { SM.iny = r.data || []; smRenderControl(); });
+}
+function _smIni() { return Number((SM.inc || {}).Simulacro_Inicio) || 0; }
+function _smFmt(ms) { ms = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(ms / 3600), m = Math.floor((ms % 3600) / 60), s = ms % 60; return (h ? h + ':' : '') + ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2); }
+
+function smRenderControl() {
+  const box = document.getElementById('sm-control'); if (!SM.inc) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const cerrado = SM.inc.Estado === 'Cerrado', ini = _smIni();
+  const lanz = SM.iny.filter(x => x.Estado === 'Lanzado' || x.Estado === 'Respondido').sort((a, b) => Number(b.Lanzado_Ms) - Number(a.Lanzado_Ms));
+  const direccion = SM.oculto ? '' : `
+    <div class="hx-lab" style="margin-top:14px">Dirección del ejercicio — inyectos (${SM.iny.length})</div>
+    <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;border:1px solid var(--border);font-size:14px">
+      <tr style="background:var(--bg)"><th style="padding:6px;text-align:left">Min</th><th style="text-align:left">Inyecto</th><th>Estado</th><th></th></tr>` +
+    SM.iny.map(x => `<tr id="sm-fila-${x.ID_Inyecto}" data-min="${esc(x.Minuto)}" data-est="${esc(x.Estado)}" style="border-top:1px solid var(--border);${x.Estado === 'Descartado' ? 'opacity:.5' : ''}">
+      <td style="padding:6px;white-space:nowrap">T+${esc(x.Minuto)}'<div class="sm-ya" style="color:#B45309;font-size:11px;display:none">⏰ toca ya</div></td>
+      <td style="padding:6px"><strong>${SM_ICONO[x.Tipo] || ''} ${esc(x.Titulo || x.Tipo)}</strong>${x.Es_Bulo === 'Sí' ? ' <span class="bx bx-r">bulo</span>' : ''}
+        <div style="font-size:12px;color:var(--muted)">${esc(x.Tipo)}${x.Origen ? ' · ' + esc(x.Origen) : ''}</div>
+        <div style="font-size:13px;margin-top:2px">${esc(x.Contenido)}</div>
+        ${x.Respuesta_Esperada ? `<div style="font-size:12px;color:var(--secondary);margin-top:2px">🎯 Esperado: ${esc(x.Respuesta_Esperada)}</div>` : ''}
+        ${x.Lanzado_En ? `<div style="font-size:12px;color:var(--muted)">Lanzado ${esc(x.Lanzado_En)} por ${esc(x.Lanzado_Por)}${x.Respondido_En ? ' · respondido ' + esc(x.Respondido_En) + ' por ' + esc(x.Respondido_Por) : ''}</div>` : ''}</td>
+      <td style="padding:6px;text-align:center"><span class="bx ${SM_BADGE[x.Estado] || 'bx-m'}">${esc(x.Estado)}</span></td>
+      <td style="padding:6px;white-space:nowrap">${cerrado ? '' : (x.Estado === 'Pendiente' ? `<button class="btn btn-p btn-sm" onclick="smLanzar('${x.ID_Inyecto}')">🚀 Lanzar</button>
+          <button class="btn btn-gh btn-sm" onclick="smEditarIny('${x.ID_Inyecto}')">✎</button><button class="btn btn-gh btn-sm" onclick="smDescartar('${x.ID_Inyecto}')">✕</button>`
+        : x.Estado === 'Lanzado' ? `<button class="btn btn-g btn-sm" onclick="smRespondido('${x.ID_Inyecto}')">✓ Respondido</button>` : '')}</td></tr>`).join('') + `</table></div>`;
+  box.innerHTML = `<div class="card" style="padding:14px">
+    <div class="fx ai g8 fw"><strong style="font-size:16px;flex:1;min-width:220px">${esc(SM.inc.Nombre)}</strong>
+      <span id="sm-reloj" class="mono" style="font-size:20px;font-weight:700">${ini ? 'T+ ' + _smFmt(Date.now() - ini) : 'sin iniciar'}</span></div>
+    <div class="fx g8 fw" style="margin-top:10px">
+      ${!cerrado && !ini ? `<button class="btn btn-p btn-sm" onclick="smIniciar()">▶ Iniciar ejercicio</button>` : ''}
+      ${!cerrado ? `<button class="btn btn-gh btn-sm" onclick="smNuevoIny()">＋ Inyecto</button>` : ''}
+      <button class="btn btn-gh btn-sm" onclick="smEvaluar()">📊 Evaluación</button>
+      <button class="btn btn-gh btn-sm" onclick="SM.oculto=!SM.oculto;smRenderControl()">${SM.oculto ? '👁 Mostrar dirección' : '🙈 Ocultar dirección (modo equipo)'}</button>
+      ${!cerrado ? `<button class="btn btn-r btn-sm" onclick="smCerrar()">Cerrar simulacro</button>` : '<span class="bx bx-m">Cerrado</span>'}</div>
+    ${direccion}
+    <div class="hx-lab" style="margin-top:16px">Bandeja del ejercicio (${lanz.length})</div>
+    ${lanz.length ? lanz.map(x => `<div class="alert-card" style="margin:6px 0"><div class="fx ai g8 fw"><span style="font-size:18px">${SM_ICONO[x.Tipo] || ''}</span><strong>${esc(x.Origen || x.Tipo)}</strong>
+      <span style="font-size:12px;color:var(--muted)">${esc(x.Tipo)} · ${ini ? 'T+ ' + _smFmt(Number(x.Lanzado_Ms) - ini) : esc(x.Lanzado_En)}</span></div>
+      <div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x.Contenido)}</div></div>`).join('')
+      : '<div style="font-size:13px;color:var(--muted)">Todavía no se ha lanzado ningún inyecto.</div>'}</div>`;
+  smTick(); if (!SM.timer) SM.timer = setInterval(smTick, 1000);
+}
+function smTick() {
+  const v = document.getElementById('view-simulacros');
+  if (!v || !v.classList.contains('active') || !SM.inc) { clearInterval(SM.timer); SM.timer = null; return; }
+  const ini = _smIni(), r = document.getElementById('sm-reloj');
+  if (r && ini && SM.inc.Estado !== 'Cerrado') r.textContent = 'T+ ' + _smFmt(Date.now() - ini);
+  if (ini) document.querySelectorAll('#sm-control tr[data-min]').forEach(tr => {
+    const ya = tr.dataset.est === 'Pendiente' && (Date.now() - ini) >= Number(tr.dataset.min) * 60000;
+    const m = tr.querySelector('.sm-ya'); if (m) m.style.display = ya ? 'block' : 'none';
+    tr.style.background = ya ? 'rgba(245,158,11,.12)' : '';
+  });
+}
+function _smRef(fn, arg, okMsg) { gas(fn, Object.assign({ id_incidente: SM.inc.ID_Incidente, operador: APP.operador }, arg), () => { if (okMsg) toast(okMsg, 'ok'); gas('getInyectos', SM.inc.ID_Incidente, r => { SM.iny = r.data || []; smRenderControl(); }); }); }
+function smIniciar() { gas('iniciarSimulacro', { id: SM.inc.ID_Incidente, operador: APP.operador }, r => { SM.inc.Simulacro_Inicio = String(r.inicio); toast('Ejercicio iniciado', 'ok'); smRenderControl(); }); }
+function smLanzar(id) {
+  const ya = _smIni();
+  gas('lanzarInyecto', { id_incidente: SM.inc.ID_Incidente, id_inyecto: id, operador: APP.operador }, () => {
+    if (!ya) SM.inc.Simulacro_Inicio = String(Date.now());
+    toast('Inyecto lanzado', 'ok'); gas('getInyectos', SM.inc.ID_Incidente, r => { SM.iny = r.data || []; smRenderControl(); });
+  });
+}
+function smDescartar(id) { _smRef('descartarInyecto', { id_inyecto: id }, 'Inyecto descartado'); }
+function smRespondido(id) { _smRef('marcarInyectoRespondido', { id_inyecto: id }, 'Marcado como respondido'); }
+function smNuevoIny() { smFormIny(null); }
+function smEditarIny(id) { smFormIny(SM.iny.find(x => x.ID_Inyecto === id)); }
+function smFormIny(x) {
+  abrirModal(x ? 'Editar inyecto' : 'Nuevo inyecto', `
+    <div class="fx g8 fw"><div class="fg"><label>Minuto</label><input id="sf-min" type="number" min="0" value="${esc(x ? x.Minuto : Math.max(0, Math.floor((Date.now() - _smIni()) / 60000)))}" style="width:90px"></div>
+      <div class="fg" style="flex:1"><label>Tipo</label><select id="sf-tipo">${SM_TIPOS_INY.map(t => `<option${x && t === x.Tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <div class="fg full"><label>Origen (cuenta o fuente ficticia)</label><input id="sf-org" type="text" value="${esc(x ? x.Origen : '')}"></div>
+    <div class="fg full"><label>Título</label><input id="sf-tit" type="text" maxlength="120" value="${esc(x ? x.Titulo : '')}"></div>
+    <div class="fg full"><label>Contenido *</label><textarea id="sf-con" rows="4">${esc(x ? x.Contenido : '')}</textarea></div>
+    <div class="fg full"><label>Respuesta esperada (solo dirección)</label><input id="sf-res" type="text" value="${esc(x ? x.Respuesta_Esperada : '')}"></div>
+    <label style="font-size:13px"><input type="checkbox" id="sf-bulo" ${x && x.Es_Bulo === 'Sí' ? 'checked' : ''}> Es un bulo (desinformación)</label>`, 'Guardar', 'btn-p', () => {
+    const con = document.getElementById('sf-con').value.trim(); if (!con) { toast('Falta el contenido', 'err'); return; }
+    gas('guardarInyecto', { id_incidente: SM.inc.ID_Incidente, id_inyecto: x ? x.ID_Inyecto : undefined, minuto: document.getElementById('sf-min').value, tipo: document.getElementById('sf-tipo').value,
+      origen: document.getElementById('sf-org').value, titulo: document.getElementById('sf-tit').value, contenido: con, es_bulo: document.getElementById('sf-bulo').checked,
+      respuesta_esperada: document.getElementById('sf-res').value, operador: APP.operador }, () => { cerrarModales(); toast('Inyecto guardado', 'ok'); gas('getInyectos', SM.inc.ID_Incidente, r => { SM.iny = r.data || []; smRenderControl(); }); });
+  });
+}
+function smEvaluar() {
+  gas('informeSimulacro', SM.inc.ID_Incidente, r => {
+    const plano = r.texto.replace(/\*/g, '').replace(/_/g, '');
+    abrirModal('Evaluación del simulacro', `<pre id="sm-eval" style="white-space:pre-wrap;font:14px/1.5 var(--sans);margin:0">${esc(plano)}</pre>
+      <div class="fx g8" style="margin-top:10px"><button class="btn btn-gh btn-sm" onclick="smEvalSlack()">💬 Enviar al canal de simulacros</button></div>`, 'Copiar texto', 'btn-p', () => {
+      navigator.clipboard.writeText(plano).then(() => toast('Copiado', 'ok'), () => toast('No se pudo copiar', 'err'));
+    });
+    SM._eval = r.texto;
+  });
+}
+function smEvalSlack() { if (SM._eval) subirTextoSlack('Evaluacion_simulacro', SM._eval.replace(/\*/g, '').replace(/_/g, ''), '📊 Evaluación del simulacro.'); }
+function smCerrar() {
+  abrirModal('Cerrar simulacro', `<p>Se cierra el simulacro. Consulta antes la evaluación si aún no la has revisado. Para sacarlo de la lista de abiertos, no hace falta borrarlo.</p>`, 'Cerrar simulacro', 'btn-r', () => {
+    gas('cerrarIncidente', { id: SM.inc.ID_Incidente, operador: APP.operador }, () => { cerrarModales(); toast('Simulacro cerrado', 'ok'); SM.inc.Estado = 'Cerrado'; cargarSimulacros(); });
+  });
 }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
