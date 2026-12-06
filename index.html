@@ -863,6 +863,8 @@ input[type=range]{flex:1;accent-color:var(--primary)}
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                   Generar con IA
                 </button>
+                <button class="btn btn-gh btn-sm" id="btn-trad" onclick="trAbrir()">🌐 Traducir</button>
+                <button class="btn btn-gh btn-sm" id="btn-tarjeta" onclick="tjAbrir()">🎴 Tarjeta</button>
                 <button class="btn btn-g btn-sm" id="btn-marcar-pub" onclick="marcarPublicado()">✓ Marcar como publicado</button>
               </div>
               <div id="advertencias-act" style="margin-top:10px"></div>
@@ -1890,7 +1892,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000, traducirActualizacion: 240000, traducirTarjeta: 240000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -6504,7 +6506,7 @@ function smNuevo() {
   document.getElementById('sm-nuevo').innerHTML = `<div class="card" style="padding:14px;margin-bottom:14px">
     <div class="card-title">Nuevo simulacro</div>
     <div class="fg full"><label>Describe el supuesto (qué ocurre y dónde)</label>
-      <textarea id="sm-desc" rows="3" placeholder="Ej. Incendio en una nave de almacenamiento químico en la zona portuaria de Santurtzi; a los 20 minutos empieza a circular un bulo de evacuación."></textarea></div>
+      <textarea id="sm-desc" rows="3" placeholder="Ej. Incendio en una nave de almacenamiento químico en una zona portuaria; a los 20 minutos empieza a circular un bulo de evacuación."></textarea></div>
     <div class="fx g8 fw ai">
       <div class="fg"><label>Duración (min)</label><input id="sm-dur" type="number" min="15" max="240" value="60" style="width:100px"></div>
       <div class="fg"><label>Nº de inyectos</label><input id="sm-num" type="number" min="5" max="14" value="8" style="width:100px"></div>
@@ -6679,7 +6681,7 @@ const PT_CANALES = [
 ];
 const PT_AUTO = ['incidente', 'codigo', 'tipo', 'ubicacion', 'gravedad', 'hashtags', 'hashtags2', 'hashtags4', 'fecha', 'hora'];
 const PT_AYUDA = {
-  organismo: 'Ej. Protección Civil de Euskadi', enlace_oficial: 'https://…', cuenta_oficial: 'Ej. @112Euskadi',
+  organismo: 'Ej. AEMET', enlace_oficial: 'https://…', cuenta_oficial: 'Ej. @AEMET_Esp',
   afirmacion: 'Lo que circula, de forma literal y breve', dato_oficial: 'Lo que dice la fuente oficial', resumen_actividad: 'Una frase con lo que se ha hecho'
 };
 const PT_CAT_ICONO = { 'Activación': '📢', 'Cierre': '✅', 'Aviso de desinformación': '⚠️', 'Desmentido': '❌', 'Autoprotección': '🛟', 'Otra': '📄' };
@@ -6990,6 +6992,176 @@ function ptCrearUso() {
     });
   });
 }
+
+
+// ═══ TRADUCCIONES VERIFICADAS POR IA ═════════════════════════
+const TR_IDIOMAS = [
+  { k: 'en', n: 'Inglés' }, { k: 'fr', n: 'Francés' }, { k: 'pt', n: 'Portugués' }, { k: 'de', n: 'Alemán' },
+  { k: 'ar', n: 'Árabe', rtl: true }, { k: 'zh', n: 'Chino' }, { k: 'ru', n: 'Ruso' }
+];
+const TR_ICONO = { 'Verificada': '✅', 'Con reservas': '⚠️', 'No fiable': '⛔' };
+const TR_BADGE = { 'Verificada': 'bx-g', 'Con reservas': 'bx-a', 'No fiable': 'bx-r' };
+const TR_CANALES = ['X', 'Bluesky', 'Telegram', 'WhatsApp', 'Facebook'];
+const TR = { act: null, res: {}, ocupado: false };
+
+function trAgrupar(filas) {
+  const m = {};
+  (filas || []).forEach(f => {
+    const g = m[f.Idioma] = m[f.Idioma] || { canales: [], publicado: false };
+    g.canales.push({ canal: f.Canal, texto: f.Texto_Traducido, retro: f.Retrotraduccion, veredicto: f.Veredicto, observaciones: f.Observaciones, intentos: Number(f.Intentos || 1), estado: f.Estado });
+    if (f.Estado === 'Publicado') g.publicado = true;
+  });
+  Object.keys(m).forEach(k => {
+    m[k].canales.sort((a, b) => TR_CANALES.indexOf(a.canal) - TR_CANALES.indexOf(b.canal));
+    const orden = ['Verificada', 'Con reservas', 'No fiable'];
+    m[k].sello = m[k].canales.reduce((w, c) => orden.indexOf(c.veredicto) > orden.indexOf(w) ? c.veredicto : w, 'Verificada');
+  });
+  return m;
+}
+function trAbrir() {
+  if (!APP.actSelId) { toast('Selecciona una actualización primero', 'err'); return; }
+  const act = (APP.acts || []).find(a => a.ID_Actualizacion === APP.actSelId);
+  if (!act || !(act.Draft_X || act.Draft_Telegram || act.Draft_WhatsApp || act.Draft_Bluesky || act.Draft_Facebook)) { toast('Genera o prepara primero los borradores en español', 'err'); return; }
+  TR.act = APP.actSelId; TR.res = {};
+  abrirModal('Traducir la actualización', `
+    <div class="info-box" style="margin-bottom:10px;font-size:13px">Se traducen los textos de cada canal (la versión editada si existe). Cada traducción pasa por un repaso de la IA: retrotraducción a ciego, comparación con el original y control de cifras, enlaces, hashtags y límites de longitud. Si algo grave falla, se corrige una vez; si persiste, queda como «No fiable» y no se puede marcar como publicada.</div>
+    <div class="fx g8 fw" id="tr-idiomas">${TR_IDIOMAS.map(i => `<label style="display:flex;align-items:center;gap:5px;font-size:14px;border:1px solid var(--border);border-radius:6px;padding:5px 9px"><input type="checkbox" value="${i.k}" ${i.k === 'en' || i.k === 'fr' ? 'checked' : ''}> ${i.n}</label>`).join('')}</div>
+    <div id="tr-prog" style="margin:10px 0;font-size:13px;color:var(--muted)"></div>
+    <div id="tr-res"></div>`, 'Traducir', 'btn-p', trEjecutar);
+  const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(900px,96vw)';
+  gas('getTraducciones', TR.act, r => { TR.res = trAgrupar(r.data); trRender(); });
+}
+function trEjecutar() {
+  if (TR.ocupado) return;
+  const langs = [...document.querySelectorAll('#tr-idiomas input:checked')].map(x => x.value);
+  if (!langs.length) { toast('Marca al menos un idioma', 'err'); return; }
+  TR.ocupado = true; const btn = document.getElementById('m-ok'); btn.disabled = true;
+  const fin = () => { TR.ocupado = false; btn.disabled = false; const p = document.getElementById('tr-prog'); if (p) p.textContent = ''; trRender(); };
+  const paso = i => {
+    if (i >= langs.length) { toast('Traducciones preparadas', 'ok'); fin(); return; }
+    const nom = TR_IDIOMAS.find(x => x.k === langs[i]).n;
+    const p = document.getElementById('tr-prog'); if (p) p.innerHTML = `<div class="sp" style="display:inline-block;vertical-align:middle"></div> Traduciendo y verificando: ${esc(nom)} (${i + 1} de ${langs.length}). Puede tardar un minuto por idioma.`;
+    gas('traducirActualizacion', { id_actualizacion: TR.act, idioma: langs[i], operador: APP.operador }, r => {
+      TR.res[r.idioma] = { sello: r.sello, canales: r.canales.map(c => Object.assign({ estado: 'Borrador' }, c)), publicado: false };
+      trRender(); paso(i + 1);
+    }, () => { toast('No se pudo traducir al ' + nom.toLowerCase(), 'err'); paso(i + 1); }, 240000);
+  };
+  paso(0);
+}
+function trRender() {
+  const box = document.getElementById('tr-res'); if (!box) return;
+  const ks = TR_IDIOMAS.filter(i => TR.res[i.k]);
+  if (!ks.length) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Todavía no hay traducciones de esta actualización.</div>'; return; }
+  box.innerHTML = ks.map(i => {
+    const g = TR.res[i.k]; const fiables = g.canales.filter(c => c.veredicto !== 'No fiable' && c.estado !== 'Publicado').length;
+    return `<div class="card" style="padding:12px;margin-top:10px">
+      <div class="fx ai g8 fw"><strong style="flex:1">${i.n}</strong>
+        <span class="bx ${TR_BADGE[g.sello]}">${TR_ICONO[g.sello]} ${esc(g.sello)}</span>
+        ${g.publicado ? '<span class="bx bx-g">✓ Publicada</span>' : ''}
+        ${fiables ? `<button class="btn btn-g btn-sm" onclick="trPublicar('${i.k}')">✓ Marcar como publicada</button>` : ''}</div>
+      ${g.canales.map(c => `<div style="margin-top:10px"><div class="fx ai g8"><span style="font-size:12px;font-weight:700;color:var(--muted)">${esc(c.canal)}</span>
+          <span class="bx ${TR_BADGE[c.veredicto]}" style="font-size:11px">${esc(c.veredicto)}${c.intentos > 1 ? ' · corregida' : ''}</span>
+          <button class="btn btn-gh btn-sm" style="margin-left:auto" onclick="trCopiar('${i.k}','${c.canal}')">Copiar</button></div>
+        <pre ${i.rtl ? 'dir="rtl"' : ''} style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:3px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;${i.rtl ? 'text-align:right' : ''}">${esc(c.texto)}</pre>
+        ${c.observaciones ? `<div style="font-size:12px;color:${c.veredicto === 'No fiable' ? 'var(--red)' : 'var(--muted)'};margin-top:3px">${esc(c.observaciones)}</div>` : ''}
+        <details style="margin-top:3px"><summary style="font-size:12px;cursor:pointer;color:var(--muted)">Retrotraducción al español (repaso a ciego)</summary>
+          <pre style="white-space:pre-wrap;font:13px/1.4 var(--sans);margin:3px 0 0;color:var(--mid)">${esc(c.retro)}</pre></details></div>`).join('')}
+    </div>`;
+  }).join('') + '<div style="font-size:12px;color:var(--muted);margin-top:10px">El sello resume un repaso automático por IA. Los textos de salida se copian y se publican a mano en cada red, igual que los borradores en español.</div>';
+}
+function trCopiar(idioma, canal) {
+  const c = (TR.res[idioma] || { canales: [] }).canales.find(x => x.canal === canal); if (!c) return;
+  navigator.clipboard.writeText(c.texto).then(() => toast('Copiado', 'ok'), () => toast('No se pudo copiar', 'err'));
+}
+function trPublicar(idioma) {
+  gas('marcarTraduccionPublicada', { id_actualizacion: TR.act, idioma, operador: APP.operador }, r => {
+    toast(r.publicados + ' texto' + (r.publicados === 1 ? '' : 's') + ' marcado' + (r.publicados === 1 ? '' : 's') + ' como publicado' + (r.publicados === 1 ? '' : 's') + (r.excluidos ? ' (' + r.excluidos + ' excluido' + (r.excluidos === 1 ? '' : 's') + ' por no fiable' + (r.excluidos === 1 ? '' : 's') + ')' : ''), 'ok');
+    gas('getTraducciones', TR.act, x => { TR.res = trAgrupar(x.data); trRender(); });
+  });
+}
+
+
+// ═══ TARJETA DE DESMENTIDO (Canva) ═══════════════════════════
+const TJ_CANVA = { cuadrada: 'https://www.canva.com/d/epGhA-WPtYmslRU', vertical: 'https://www.canva.com/d/oEqlzqYMbc48fCk' };
+const TJ = { res: {}, ocupado: false };
+
+function tjDesdeActualizacion() {
+  const act = (APP.acts || []).find(a => a.ID_Actualizacion === APP.actSelId) || {};
+  const h = String(act.INPUT_Hechos || ''); const v = {};
+  ['afirmacion', 'organismo', 'dato_oficial', 'enlace_oficial'].forEach(k => { const m = new RegExp('(?:^| · )' + k + ': (.*?)(?= · [a-z_]+: |$)').exec(h); if (m) v[k] = m[1].trim(); });
+  return v;
+}
+function tjAbrir() {
+  if (!APP.actSelId) { toast('Selecciona una actualización primero', 'err'); return; }
+  const v = tjDesdeActualizacion(); TJ.res = {};
+  abrirModal('Tarjeta de desmentido', `
+    <div class="info-box" style="margin-bottom:10px;font-size:13px">Prepara el contenido de la tarjeta y un CSV para rellenar el diseño de Canva con «Crear en bloque». Los textos pueden salir en varios idiomas, con el mismo repaso de la IA que las traducciones.</div>
+    <div class="fg full"><label>Lo que circula (la afirmación falsa) *</label><textarea id="tj-circ" rows="2">${esc(v.afirmacion || '')}</textarea></div>
+    <div class="fx g8 fw"><div class="fg" style="flex:1;min-width:200px"><label>Organismo que informa *</label><input id="tj-org" type="text" value="${esc(v.organismo || '')}" placeholder="Ej. AEMET"></div>
+      <div class="fg" style="flex:2;min-width:240px"><label>Dato oficial (sin punto final) *</label><input id="tj-dato" type="text" value="${esc(v.dato_oficial || '')}" placeholder="Ej. no hay aviso rojo en el litoral mediterráneo"></div></div>
+    <div class="fg full"><label>Enlace a la fuente oficial *</label><input id="tj-url" type="text" value="${esc(v.enlace_oficial || '')}" placeholder="https://…"></div>
+    <div class="fg full"><label>Idiomas (el castellano siempre va incluido)</label>
+      <div class="fx g8 fw" id="tj-idiomas">${TR_IDIOMAS.map(i => `<label style="display:flex;align-items:center;gap:5px;font-size:14px;border:1px solid var(--border);border-radius:6px;padding:5px 9px"><input type="checkbox" value="${i.k}"> ${i.n}</label>`).join('')}</div></div>
+    <div class="fx g8 fw" style="margin-top:8px"><button class="btn btn-p" id="tj-gen" onclick="tjGenerar()">Preparar tarjeta</button>
+      <a class="btn btn-gh" href="${TJ_CANVA.cuadrada}" target="_blank" rel="noopener">🎴 Abrir diseño 1:1 en Canva</a>
+      <a class="btn btn-gh" href="${TJ_CANVA.vertical}" target="_blank" rel="noopener">📱 Abrir diseño 9:16 en Canva</a></div>
+    <div id="tj-prog" style="margin:10px 0;font-size:13px;color:var(--muted)"></div><div id="tj-res"></div>`, 'Cerrar', 'btn-gh', cerrarModales);
+  const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(900px,96vw)';
+}
+function tjLeer() {
+  const g = id => document.getElementById(id).value.trim();
+  return { circ: g('tj-circ'), org: g('tj-org'), dato: g('tj-dato').replace(/[.\s]+$/, ''), url: g('tj-url') };
+}
+function tjGenerar() {
+  if (TJ.ocupado) return;
+  const d = tjLeer();
+  if (!d.circ || !d.org || !d.dato || !d.url) { toast('Rellena la afirmación, el organismo, el dato oficial y el enlace', 'err'); return; }
+  if (!/^https?:\/\/\S+$/.test(d.url)) { toast('El enlace debe empezar por https://', 'err'); return; }
+  const es = { circula_texto: d.circ, confirmado_texto: d.org + ' informa de que ' + d.dato };
+  TJ.res = { es: { nombre: 'Castellano', sello: '', campos: Object.assign({ rotulo_confirmado: 'LO CONFIRMADO', rotulo_desinfo: 'DESINFORMACIÓN · NO LO COMPARTAS', pie: 'Más información:' }, es) } };
+  TJ.url = d.url;
+  const langs = [...document.querySelectorAll('#tj-idiomas input:checked')].map(x => x.value);
+  TJ.ocupado = true; const btn = document.getElementById('tj-gen'); btn.disabled = true;
+  const fin = () => { TJ.ocupado = false; btn.disabled = false; document.getElementById('tj-prog').textContent = ''; tjRender(); };
+  const paso = i => {
+    if (i >= langs.length) { fin(); return; }
+    const idi = TR_IDIOMAS.find(x => x.k === langs[i]);
+    document.getElementById('tj-prog').innerHTML = `<div class="sp" style="display:inline-block;vertical-align:middle"></div> Traduciendo y verificando: ${esc(idi.n)} (${i + 1} de ${langs.length})`;
+    gas('traducirTarjeta', Object.assign({ idioma: idi.k }, es), r => { TJ.res[r.idioma] = { nombre: idi.n, rtl: !!idi.rtl, sello: r.sello, campos: r.campos, observaciones: r.observaciones }; tjRender(); paso(i + 1); },
+      () => { toast('No se pudo traducir al ' + idi.n.toLowerCase(), 'err'); paso(i + 1); }, 240000);
+  };
+  tjRender(); paso(0);
+}
+function tjCsv() {
+  const cab = ['idioma', 'rotulo_confirmado', 'confirmado_texto', 'rotulo_desinfo', 'circula_texto', 'pie_enlace'];
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+  const url = String(TJ.url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const filas = Object.keys(TJ.res).filter(k => TJ.res[k].sello !== 'No fiable').map(k => { const c = TJ.res[k].campos;
+    return [TJ.res[k].nombre, c.rotulo_confirmado, c.confirmado_texto, c.rotulo_desinfo, '\u201c' + c.circula_texto.replace(/^[\u201c"«]+|[\u201d"»]+$/g, '') + '\u201d', c.pie + ' ' + url]; });
+  return [cab].concat(filas).map(f => f.map(q).join(',')).join('\n');
+}
+function tjRender() {
+  const box = document.getElementById('tj-res'); if (!box) return;
+  const ks = Object.keys(TJ.res); if (!ks.length) { box.innerHTML = ''; return; }
+  const excl = ks.filter(k => TJ.res[k].sello === 'No fiable');
+  box.innerHTML = `<div class="tw"><table style="width:100%"><thead><tr><th>Idioma</th><th>Sello</th><th>Lo confirmado (titular)</th><th>Lo que circula (entre comillas)</th></tr></thead><tbody>${ks.map(k => { const g = TJ.res[k], c = g.campos;
+    return `<tr><td><strong>${esc(g.nombre)}</strong></td><td>${g.sello ? `<span class="bx ${TR_BADGE[g.sello]}">${TR_ICONO[g.sello]} ${esc(g.sello)}</span>` : '<span class="bx bx-m">Original</span>'}</td>
+      <td style="white-space:normal" ${g.rtl ? 'dir="rtl"' : ''}><div style="font-size:11px;color:var(--muted)">${esc(c.rotulo_confirmado)}</div>${esc(c.confirmado_texto)}</td>
+      <td style="white-space:normal" ${g.rtl ? 'dir="rtl"' : ''}><div style="font-size:11px;color:var(--muted)">${esc(c.rotulo_desinfo)}</div>${esc(c.circula_texto)}${(g.observaciones || []).length ? `<div style="font-size:11px;color:var(--red)">${g.observaciones.map(esc).join('<br>')}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+    ${excl.length ? `<div class="warn-box" style="margin-top:8px"><span>Sin sello de fiabilidad, no se incluyen en el CSV: ${excl.map(k => esc(TJ.res[k].nombre)).join(', ')}.</span></div>` : ''}
+    <div class="fx g8 fw" style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="tjDescargar()">⬇ Descargar CSV para Canva</button>
+      <button class="btn btn-gh btn-sm" onclick="tjSlack()">💬 Guardar CSV en Slack</button></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Cómo rellenar la tarjeta en Canva</summary>
+      <ol style="font-size:13px;line-height:1.6;margin:6px 0 0 18px"><li>Abrir el diseño (1:1 o 9:16) en Canva desde un ordenador.</li><li>En el panel lateral: <strong>Aplicaciones → Crear en bloque → Subir datos</strong>, y elegir el CSV descargado.</li>
+      <li><strong>Conectar manualmente → Usar el diseño actual</strong>, y arrastrar cada encabezado (rotulo_confirmado, confirmado_texto, rotulo_desinfo, circula_texto, pie_enlace) al cuadro de texto que corresponda. La línea de hashtags de arriba y el logo se quedan fijos. Esta conexión solo hace falta la primera vez en cada diseño; conviene guardar una copia ya conectada como plantilla.</li>
+      <li><strong>Continuar</strong> y crear: sale una tarjeta por idioma. Revisar el texto en árabe (de derecha a izquierda) y en chino antes de exportar.</li></ol></details>`;
+}
+function tjDescargar() {
+  const blob = new Blob([tjCsv()], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'tarjeta_desmentido_' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('CSV descargado', 'ok');
+}
+function tjSlack() { subirTextoSlack('Tarjeta_desmentido', tjCsv(), '🎴 CSV de la tarjeta de desmentido para Canva.', '.csv', 'text/csv'); }
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
 document.addEventListener('DOMContentLoaded', init);
