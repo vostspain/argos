@@ -203,6 +203,17 @@ input[type=range]{flex:1;accent-color:var(--primary)}
 @keyframes ti{from{opacity:0;transform:translateX(16px)}}
 .ti.ok{border-left:3px solid var(--green)}.ti.err{border-left:3px solid var(--red)}.ti.info{border-left:3px solid var(--secondary)}
 
+
+/* ── ACTIVIDAD: barra superior, aviso de espera y botón ocupado ── */
+#gas-bar{position:fixed;top:0;left:0;right:0;height:4px;z-index:500;display:none;background:rgba(14,165,233,.18);overflow:hidden}
+#gas-bar::after{content:'';position:absolute;top:0;bottom:0;width:35%;background:var(--secondary,#0ea5e9);border-radius:2px;animation:gasbar 1.1s ease-in-out infinite}
+body.gas-busy #gas-bar{display:block}
+@keyframes gasbar{0%{left:-35%}100%{left:100%}}
+#gas-pill{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:500;background:var(--primary,#0f3460);color:#fff;padding:9px 18px;border-radius:999px;font-size:14px;font-weight:600;display:none;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+body.gas-lento #gas-pill{display:flex}
+#gas-pill .sp{border-color:rgba(255,255,255,.35);border-top-color:#fff;width:14px;height:14px}
+.btn.busy,button.busy{position:relative;opacity:.8;pointer-events:none;cursor:progress}
+.btn.busy::after,button.busy::after{content:'';display:inline-block;width:12px;height:12px;margin-left:8px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;vertical-align:-2px;animation:rot .7s linear infinite}
 /* ── SPINNER ── */
 .sp{width:16px;height:16px;border:2px solid rgba(15,52,96,.2);border-top-color:var(--primary);border-radius:50%;animation:rot .7s linear infinite;display:inline-block}
 @keyframes rot{to{transform:rotate(360deg)}}
@@ -824,8 +835,8 @@ input[type=range]{flex:1;accent-color:var(--primary)}
           <div class="card">
             <div class="card-title">Historial de esta sesión</div>
             <div class="tw"><table>
-              <thead><tr><th>Timestamp</th><th>Hechos</th><th>Procedencia</th><th>Estado</th><th>Acciones</th></tr></thead>
-              <tbody id="t-acts"><tr><td colspan="5" style="text-align:center;padding:28px"><div class="sp"></div></td></tr></tbody>
+              <thead><tr><th>Timestamp</th><th>Redactó</th><th>Hechos</th><th>Procedencia</th><th>Estado</th><th>Acciones</th></tr></thead>
+              <tbody id="t-acts"><tr><td colspan="6" style="text-align:center;padding:28px"><div class="sp"></div></td></tr></tbody>
             </table></div>
           </div>
         </div>
@@ -835,6 +846,7 @@ input[type=range]{flex:1;accent-color:var(--primary)}
             <div id="drafts-estado" class="info-box">Selecciona una actualización y pulsa «Generar con IA» para crear los textos.</div>
             <div id="drafts-content" style="display:none">
               <div id="draft-pub-banner" style="display:none;margin-bottom:12px" class="info-box" style="background:var(--green-bg);border-color:rgba(16,185,129,.3);color:var(--green)"></div>
+              <div id="autoria-act" style="font-size:13px;color:var(--mid);margin-bottom:10px"></div>
               <div class="ch-tabs">
                 <button class="cht active" onclick="cambiarDraft('x',this)">𝕏 Twitter</button>
                 <button class="cht" onclick="cambiarDraft('bluesky',this)">🦋 Bluesky</button>
@@ -1284,6 +1296,8 @@ input[type=range]{flex:1;accent-color:var(--primary)}
   </div>
 </div>
 
+<div id="gas-bar" role="progressbar" aria-label="ARGOS está trabajando"></div>
+<div id="gas-pill" role="status" aria-live="polite"><div class="sp"></div><span id="gas-pill-txt">Trabajando…</span></div>
 <div id="toast"></div>
 
 <script>
@@ -1896,7 +1910,7 @@ const GAS_TIMEOUTS = {
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
-function gas(fn, arg, ok, err, timeoutMs) {
+function _gas(fn, arg, ok, err, timeoutMs) {
   const ms   = timeoutMs || GAS_TIMEOUTS[fn] || 40000;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
@@ -1935,6 +1949,73 @@ function gas(fn, arg, ok, err, timeoutMs) {
     } else {
       fallo('Error de conexión con ARGOS.', e);
     }
+  });
+}
+
+
+// ═══ INDICADOR DE ACTIVIDAD ══════════════════════════════════
+// Cualquier llamada al servidor enciende una barra arriba y marca como «ocupado» el botón que se acaba de pulsar.
+// Si tarda más de 2 s aparece además un aviso con los segundos transcurridos.
+const GAS_ACT = { n: 0, t0: 0, timer: null, btn: null, btnTs: 0 };
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('button, a.btn') : null;
+  if (b) { GAS_ACT.btn = b; GAS_ACT.btnTs = Date.now(); }
+}, true);
+function gasOcupado() {
+  const tok = { btn: null };
+  if (GAS_ACT.n++ === 0) {
+    GAS_ACT.t0 = Date.now(); document.body.classList.add('gas-busy');
+    GAS_ACT.timer = setInterval(() => {
+      const seg = Math.round((Date.now() - GAS_ACT.t0) / 1000);
+      if (seg >= 2) { document.body.classList.add('gas-lento'); const t = document.getElementById('gas-pill-txt'); if (t) t.textContent = 'ARGOS está trabajando… ' + seg + ' s'; }
+    }, 500);
+  }
+  const b = GAS_ACT.btn;
+  if (b && Date.now() - GAS_ACT.btnTs < 800 && b.isConnected && !b.classList.contains('busy')) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); tok.btn = b; GAS_ACT.btn = null; }
+  return tok;
+}
+function gasLibre(tok) {
+  if (tok && tok.btn) { tok.btn.classList.remove('busy'); tok.btn.removeAttribute('aria-busy'); }
+  if (--GAS_ACT.n <= 0) {
+    GAS_ACT.n = 0; clearInterval(GAS_ACT.timer);
+    document.body.classList.remove('gas-busy', 'gas-lento');
+  }
+}
+function gas(fn, arg, ok, err, ms) {
+  const tok = gasOcupado();
+  let libre = false; const libera = () => { if (!libre) { libre = true; gasLibre(tok); } };
+  _gas(fn, arg, r => { libera(); if (ok) ok(r); }, e => { libera(); if (err) err(e); }, ms);
+}
+
+
+// ═══ AUTORÍA EN COMUNICACIÓN PÚBLICA ═════════════════════════
+function txtFinal(a, k) { const f = String(a[k + '_Final'] || '').trim(); return f || String(a[k] || '').trim(); }
+function autoriaLinea(a) {
+  const p = [];
+  const quien = n => n ? esc(n) : '<span style="color:var(--red)">sin identificar</span>';
+  p.push('✍️ Redactó: <strong>' + quien(a.Operador) + '</strong>' + (a.Timestamp ? ' (' + esc(a.Timestamp) + ')' : ''));
+  if (a.Borradores_Por) p.push('🤖 Borradores IA pedidos por: <strong>' + esc(a.Borradores_Por) + '</strong>' + (a.Borradores_Fecha ? ' (' + esc(a.Borradores_Fecha) + ')' : ''));
+  if (a.Editado_Por) p.push('✏️ Última edición: <strong>' + esc(a.Editado_Por) + '</strong>' + (a.Editado_Fecha ? ' (' + esc(a.Editado_Fecha) + ')' : ''));
+  if (a.Publicado_Por) p.push('📢 Publicó: <strong>' + esc(a.Publicado_Por) + '</strong>' + (a.Publicado_Fecha ? ' (' + esc(a.Publicado_Fecha) + ')' : ''));
+  return p.join(' · ');
+}
+function autoriaRender() {
+  const box = document.getElementById('autoria-act'); if (!box) return;
+  const a = (APP.acts || []).find(x => x.ID_Actualizacion === APP.actSelId);
+  if (!a) { box.innerHTML = ''; return; }
+  box.innerHTML = autoriaLinea(a) + ` <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button>`;
+}
+function autoriaHistorial(id) {
+  abrirModal('Historial de autoría', '<div class="sp" style="display:inline-block"></div> Cargando…', 'Cerrar', 'btn-gh', cerrarModales);
+  const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(900px,96vw)';
+  gas('getTrazaActualizacion', id, r => {
+    const d = r.data || [];
+    document.getElementById('m-body').innerHTML = d.length ? `<div class="tw"><table style="width:100%"><thead><tr><th>Fecha</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead><tbody>${d.map(t => `<tr>
+      <td class="mono" style="white-space:nowrap">${esc(t.Timestamp)}</td><td><strong>${esc(t.Operador)}</strong></td>
+      <td style="white-space:normal">${esc(t.Accion)}${t.Canal ? ` <span class="bx bx-m">${esc(t.Canal)}</span>` : ''}</td>
+      <td style="white-space:normal;font-size:13px">${esc(t.Detalle)}${t.Texto ? `<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--secondary)">Ver el texto de ese momento</summary><div style="white-space:pre-wrap;margin-top:4px;padding:6px 8px;background:var(--bg,#f4f6f9);border-radius:6px">${esc(t.Texto)}</div></details>` : ''}</td></tr>`).join('')}</tbody></table></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px">Las actualizaciones anteriores a esta versión de ARGOS no tienen historial detallado; solo constan el autor de la creación y, si se marcó, el de la publicación.</div>`
+      : '<div class="empty"><div class="em">Todavía no hay historial para esta actualización.</div></div><div style="font-size:12px;color:var(--muted)">Las actualizaciones anteriores a esta versión de ARGOS no tienen historial detallado.</div>';
   });
 }
 
@@ -2535,6 +2616,7 @@ function cargarActualizaciones() {
     APP.acts = res.data || [];
     renderActs(APP.acts);
     renderHistorial(APP.acts);
+    autoriaRender();
   });
 }
 
@@ -2578,12 +2660,12 @@ function renderHistorial(acts) {
   lista.innerHTML = [...publicadas].reverse().map((a, idx) => {
     const uid = `pub-body-${idx}`;
     const bloques = canales
-      .filter(c => a[c.key] && String(a[c.key]).trim())
+      .filter(c => txtFinal(a, c.key))
       .map(c => `
         <div style="margin-top:12px">
-          <span class="pub-canal ${c.cls}">${c.label}</span>
-          <div class="pub-txt">${esc(a[c.key])}</div>
-          <button class="pub-copy" onclick='navigator.clipboard.writeText(${JSON.stringify(String(a[c.key]))}).then(()=>toast("Copiado","ok"))'>
+          <span class="pub-canal ${c.cls}">${c.label}</span>${String(a[c.key + '_Final'] || '').trim() ? ' <span style="font-size:11px;color:var(--muted)">versión editada</span>' : ''}
+          <div class="pub-txt">${esc(txtFinal(a, c.key))}</div>
+          <button class="pub-copy" onclick='navigator.clipboard.writeText(${JSON.stringify(String(txtFinal(a, c.key)))}).then(()=>toast("Copiado","ok"))'>
             Copiar texto
           </button>
         </div>`).join('');
@@ -2596,18 +2678,20 @@ function renderHistorial(acts) {
         : '';
     }).filter(Boolean).join('');
     // Canal badges para la cabecera colapsada
-    const canalBadges = canales.filter(c => a[c.key] && String(a[c.key]).trim())
+    const canalBadges = canales.filter(c => txtFinal(a, c.key))
       .map(c => `<span class="pub-canal ${c.cls}" style="font-size:12px;padding:2px 6px">${c.label}</span>`).join('');
 
     return `<div class="pub-card" style="padding:0">
       <div class="pub-header" style="cursor:pointer;padding:10px 14px" onclick="var b=document.getElementById('${uid}');b.style.display=b.style.display==='none'?'block':'none';this.querySelector('.pub-toggle').textContent=b.style.display==='none'?'▶':'▼'">
         <span class="bx bx-g" style="flex-shrink:0">✓ Publicado</span>
         <span class="pub-ts" style="flex-shrink:0">${esc(a.Timestamp || '—')}</span>
+        <span style="font-size:13px;color:var(--mid);flex-shrink:0" title="Redactó / publicó">✍️ ${esc(a.Operador || '—')}${a.Publicado_Por ? ' · 📢 ' + esc(a.Publicado_Por) : ''}</span>
         <span style="font-size:14px;color:var(--muted);flex:1;margin:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(tc(a.INPUT_Hechos, 90))}</span>
         <span style="display:flex;gap:4px;flex-wrap:wrap;flex-shrink:0">${canalBadges}</span>
         <span class="pub-toggle" style="margin-left:8px;font-size:13px;color:var(--muted);flex-shrink:0">▶</span>
       </div>
       <div id="${uid}" style="display:none;padding:0 14px 14px">
+        <div style="font-size:13px;color:var(--mid);margin-bottom:8px">${autoriaLinea(a)} <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button></div>
         ${fotosHtml ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${fotosHtml}</div>` : ''}
         ${bloques ||
           '<div style="font-size:14px;color:var(--muted);padding:8px 0">Esta publicación fue marcada sin borradores guardados.</div>'}
@@ -2619,12 +2703,13 @@ function renderHistorial(acts) {
 function renderActs(acts) {
   const t = document.getElementById('t-acts');
   if (!acts.length) {
-    t.innerHTML = '<tr><td colspan="5"><div class="empty"><div class="ei">📡</div><div class="em">Sin actualizaciones</div></div></td></tr>'; return;
+    t.innerHTML = '<tr><td colspan="6"><div class="empty"><div class="ei">📡</div><div class="em">Sin actualizaciones</div></div></td></tr>'; return;
   }
   t.innerHTML = [...acts].reverse().map(a => {
     const esPublicada = (a.Estado||'').trim().toLowerCase() === 'publicado';
     return `<tr${esPublicada ? ' style="background:var(--green-bg)"' : ''}>
       <td class="mono">${a.Timestamp||'—'}</td>
+      <td style="font-size:13px;white-space:normal">${a.Operador ? esc(a.Operador) : '<span style="color:var(--red)">sin identificar</span>'}${a.Publicado_Por ? `<div style="color:var(--muted);font-size:12px">publicó ${esc(a.Publicado_Por)}</div>` : ''}</td>
       <td style="max-width:300px;white-space:normal;word-break:break-word">${tc(a.INPUT_Hechos,120)}</td>
       <td style="max-width:200px;white-space:normal;word-break:break-word;font-size:13px">${a.INPUT_Fuente ? esc(a.INPUT_Fuente) : '<span style="color:var(--muted)">— sin indicar</span>'}</td>
       <td>${bEst(a.Estado)}${esPublicada ? ' <span style="font-size:14px">✅</span>' : ''}</td>
@@ -2667,14 +2752,17 @@ function selActualizacion(id) {
 function mostrarDraftsPanel(act) {
   document.getElementById('drafts-estado').style.display = 'none';
   document.getElementById('drafts-content').style.display = 'block';
+  // Si alguien ha editado el texto, manda su versión final
+  const fin = (k) => String(act[k + '_Final'] || '').trim() ? act[k + '_Final'] : (act[k] || '');
   APP.drafts = {
-    x:        act.Draft_X        || '',
-    bluesky:  act.Draft_Bluesky  || '',
-    telegram: act.Draft_Telegram || '',
-    whatsapp: act.Draft_WhatsApp || '',
-    facebook: act.Draft_Facebook || '',
-    prensa:   act.Draft_Prensa   || ''
+    x:        fin('Draft_X'),
+    bluesky:  fin('Draft_Bluesky'),
+    telegram: fin('Draft_Telegram'),
+    whatsapp: fin('Draft_WhatsApp'),
+    facebook: fin('Draft_Facebook'),
+    prensa:   fin('Draft_Prensa')
   };
+  autoriaRender();
   const avBox = document.getElementById('advertencias-act');
   if (avBox) {
     const av = (act.Advertencias || '').split(' | ').filter(Boolean);
@@ -2718,7 +2806,7 @@ function generarDraftsAct() {
   const btn = document.getElementById('btn-gen-draft');
   btn.disabled = true; btn.innerHTML = '<div class="sp"></div> Generando...';
   aiThinking('Redactando borradores...');
-  gas('generarDrafts', APP.actSelId, res => {
+  gas('generarDrafts', { id: APP.actSelId, operador: APP.operador }, res => {
     aiDone();
     const d = res.drafts || {};
     APP.drafts.x        = d.x?.contenido        || '';
@@ -2744,7 +2832,7 @@ function generarPrensaAct() {
   const btn = document.getElementById('btn-prensa');
   btn.disabled = true; btn.textContent = '⏳ Generando...';
   aiThinking('Redactando nota de prensa...');
-  gas('generarNotaPrensa', APP.actSelId, res => {
+  gas('generarNotaPrensa', { id: APP.actSelId, operador: APP.operador }, res => {
     aiDone();
     APP.drafts.prensa = res.nota?.texto_completo || '';
     toast('Nota de prensa generada', 'ok');
@@ -2775,6 +2863,7 @@ function recargarListaActs() {
     APP.acts = res.data || [];
     renderActs(APP.acts);
     renderHistorial(APP.acts);
+    autoriaRender();
   });
 }
 
@@ -2926,6 +3015,7 @@ function renderNarrativas(nars) {
     return `<div class="alert-card ${publicado ? '' : cls}" style="margin-bottom:10px;${publicado ? 'opacity:.7' : ''}${esDeJ2 && !publicado ? ';border-left:3px solid var(--alert)' : ''}">
       <div class="fx ai g8 fw" style="margin-bottom:4px;cursor:pointer" onclick="document.getElementById('${uid}').style.display=document.getElementById('${uid}').style.display==='none'?'block':'none';this.querySelector('.nar-toggle').textContent=document.getElementById('${uid}').style.display==='none'?'▶':'▼'">
         ${encabezadoBadge}
+        ${npBadge(n.Tendencia)}
         <span class="bx bx-m">${esc(n.Plataforma)}</span>
         <span class="mono" style="font-size:13px">${esc(n.Timestamp)}</span>
         <span style="flex:1;font-size:14px;color:var(--text);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:200px">${esc(tc(n.Descripcion, 60))}</span>
@@ -2945,6 +3035,7 @@ function renderNarrativas(nars) {
           ${generado && !publicado ? `<button class="btn btn-g btn-sm" onclick="marcarDesmentidoPublicado('${n.ID_Narrativa}')">
             ✓ Marcar desmentido como publicado
           </button>` : ''}
+          ${!publicado && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="npAbrir('${n.ID_Narrativa}')">📈 Medir difusión</button>` : ''}
           ${ncrs >= 4 && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="srDesdeNarrativa('${n.ID_Narrativa}')">📄 SITREP para autoridades</button>` : ''}
         </div>
       </div>
@@ -4837,7 +4928,8 @@ function guardarEdicionDraft() {
   gas('guardarEdicionDraft', {
     id_actualizacion: APP.actSelId,
     canal:            APP.canalDraft,
-    texto_final:      texto
+    texto_final:      texto,
+    operador:         APP.operador
   }, () => {
     toast('Edición guardada — versión final del operador', 'ok');
     // Actualizar APP.drafts con la versión editada
@@ -4849,6 +4941,7 @@ function guardarEdicionDraft() {
     // Añadir badge de editado
     const badge = document.getElementById('draft-edit-badge');
     if (badge) { badge.style.display='inline-flex'; }
+    recargarListaActs();
   });
 }
 
@@ -6464,11 +6557,17 @@ function naGenerar() {
 
 
 // ═══ SLACK: archivos e informe bajo demanda ══════════════════
-function subirTextoSlack(base, texto, comentario, ext, mime) {
-  if (!APP.incActivo) return;
+function subirTextoSlack(base, texto, comentario, ext, mime, opc) {
+  opc = opc || {};
+  const idInc = opc.idInc || (APP.incActivo && APP.incActivo.id);
+  const estado = msg => { if (opc.estadoId) { const el = document.getElementById(opc.estadoId); if (el) el.innerHTML = msg; } };
+  if (!idInc) { toast('Selecciona un incidente para poder guardar el archivo en su canal de Slack', 'err'); estado('<span style="color:var(--red)">✕ No se ha guardado: no hay un incidente seleccionado.</span>'); return; }
   const f = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  gas('subirArchivoSlack', { id_incidente: APP.incActivo.id, nombre: base + '_' + f + (ext || '.txt'), contenido: texto, mime: mime || 'text/plain', comentario, operador: APP.operador },
-    () => toast('Guardado también en el canal de Slack', 'info'), null, 60000);
+  const nombre = base + '_' + f + (ext || '.txt');
+  estado('<div class="sp" style="display:inline-block;vertical-align:middle"></div> Subiendo ' + esc(nombre) + ' a Slack…');
+  gas('subirArchivoSlack', { id_incidente: idInc, nombre, contenido: texto, mime: mime || 'text/plain', comentario, operador: APP.operador },
+    () => { toast('✓ ' + nombre + ' guardado en Slack', 'ok'); estado('<span style="color:var(--green)">✓ Guardado en Slack a las ' + new Date().toTimeString().slice(0, 5) + ': ' + esc(nombre) + '</span>'); },
+    e => estado('<span style="color:var(--red)">✕ No se ha guardado en Slack: ' + esc((e && e.error) || 'error desconocido') + '</span>'), 60000);
 }
 function informeSlackAhora() {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
@@ -6659,15 +6758,20 @@ function smEvaluar() {
   gas('informeSimulacro', SM.inc.ID_Incidente, r => {
     const plano = r.texto.replace(/\*/g, '').replace(/_/g, '');
     abrirModal('Evaluación del simulacro', `<pre id="sm-eval" style="white-space:pre-wrap;font:14px/1.5 var(--sans);margin:0">${esc(plano)}</pre>
-      <div class="fx g8" style="margin-top:10px"><button class="btn btn-gh btn-sm" onclick="smEvalSlack()">💬 Enviar al canal de simulacros</button></div>`, 'Copiar texto', 'btn-p', () => {
+      <div class="fx g8" style="margin-top:10px"><button class="btn btn-gh btn-sm" onclick="smEvalSlack()">💬 Enviar al canal de simulacros</button></div><div id="sm-eval-estado" style="margin-top:6px;font-size:13px"></div>`, 'Copiar texto', 'btn-p', () => {
       navigator.clipboard.writeText(plano).then(() => toast('Copiado', 'ok'), () => toast('No se pudo copiar', 'err'));
     });
     SM._eval = r.texto;
   });
 }
-function smEvalSlack() { if (SM._eval) subirTextoSlack('Evaluacion_simulacro', SM._eval.replace(/\*/g, '').replace(/_/g, ''), '📊 Evaluación del simulacro.'); }
+function smEvalSlack() {
+  if (!SM.inc) return;
+  gas('enviarEvaluacionSimulacroSlack', { id_incidente: SM.inc.ID_Incidente, operador: APP.operador },
+    () => { toast('✓ Evaluación enviada al canal de simulacros', 'ok'); const e = document.getElementById('sm-eval-estado'); if (e) e.innerHTML = '<span style="color:var(--green)">✓ Enviada a Slack a las ' + new Date().toTimeString().slice(0, 5) + '</span>'; },
+    er => { const e = document.getElementById('sm-eval-estado'); if (e) e.innerHTML = '<span style="color:var(--red)">✕ No se ha enviado: ' + esc((er && er.error) || 'error') + '</span>'; });
+}
 function smCerrar() {
-  abrirModal('Cerrar simulacro', `<p>Se cierra el simulacro. Consulta antes la evaluación si aún no la has revisado. Para sacarlo de la lista de abiertos, no hace falta borrarlo.</p>`, 'Cerrar simulacro', 'btn-r', () => {
+  abrirModal('Cerrar simulacro', `<p>Se cierra el simulacro. Consulta antes la evaluación si aún no la has revisado. Al cerrarlo, la evaluación se publica automáticamente en el canal de simulacros de Slack. Para sacarlo de la lista de abiertos, no hace falta borrarlo.</p>`, 'Cerrar simulacro', 'btn-r', () => {
     gas('cerrarIncidente', { id: SM.inc.ID_Incidente, operador: APP.operador }, () => { cerrarModales(); toast('Simulacro cerrado', 'ok'); SM.inc.Estado = 'Cerrado'; cargarSimulacros(); });
   });
 }
@@ -7151,6 +7255,7 @@ function tjRender() {
     ${excl.length ? `<div class="warn-box" style="margin-top:8px"><span>Sin sello de fiabilidad, no se incluyen en el CSV: ${excl.map(k => esc(TJ.res[k].nombre)).join(', ')}.</span></div>` : ''}
     <div class="fx g8 fw" style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="tjDescargar()">⬇ Descargar CSV para Canva</button>
       <button class="btn btn-gh btn-sm" onclick="tjSlack()">💬 Guardar CSV en Slack</button></div>
+    <div id="tj-slack-estado" style="margin-top:6px;font-size:13px"></div>
     <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Cómo rellenar la tarjeta en Canva</summary>
       <ol style="font-size:13px;line-height:1.6;margin:6px 0 0 18px"><li>Abrir el diseño (1:1 o 9:16) en Canva desde un ordenador.</li><li>En el panel lateral: <strong>Aplicaciones → Crear en bloque → Subir datos</strong>, y elegir el CSV descargado.</li>
       <li><strong>Conectar manualmente → Usar el diseño actual</strong>, y arrastrar cada encabezado (rotulo_confirmado, confirmado_texto, rotulo_desinfo, circula_texto, pie_enlace) al cuadro de texto que corresponda. La línea de hashtags de arriba y el logo se quedan fijos. Esta conexión solo hace falta la primera vez en cada diseño; conviene guardar una copia ya conectada como plantilla.</li>
@@ -7161,7 +7266,121 @@ function tjDescargar() {
   a.href = URL.createObjectURL(blob); a.download = 'tarjeta_desmentido_' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('CSV descargado', 'ok');
 }
-function tjSlack() { subirTextoSlack('Tarjeta_desmentido', tjCsv(), '🎴 CSV de la tarjeta de desmentido para Canva.', '.csv', 'text/csv'); }
+function tjSlack() { subirTextoSlack('Tarjeta_desmentido', tjCsv(), '🎴 CSV de la tarjeta de desmentido para Canva.', '.csv', 'text/csv', { estadoId: 'tj-slack-estado' }); }
+
+
+// ═══ PUNTO DE INFLEXIÓN DE NARRATIVAS (pulsos) ═══════════════
+const NP_ESTILO = {
+  'Primera medida': ['bx-m', '📍'], 'Sin crecimiento': ['bx-g', '⏸'], 'En descenso': ['bx-g', '📉'], 'Latente': ['bx-m', '🔹'],
+  'Sostenida': ['bx-a', '➡️'], 'En ascenso': ['bx-a', '📈'], 'Punto de inflexión': ['bx-r', '⚠️'], 'Difusión masiva': ['bx-r', '🔥'], 'Sin datos': ['bx-m', '·']
+};
+const NP_PLATAFORMAS = ['X', 'Bluesky', 'Telegram', 'WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'YouTube', 'Foros / webs', 'Medios'];
+const NP = { id: null, an: null, ocupado: false };
+
+function npBadge(estado) {
+  if (!estado) return '';
+  const e = NP_ESTILO[estado] || ['bx-m', ''];
+  return `<span class="bx ${e[0]}" title="Evolución de la difusión">${e[1]} ${esc(estado)}</span>`;
+}
+
+function npGrafico(an) {
+  const s = an.serie || [];
+  if (s.length < 2) return '<div style="font-size:13px;color:var(--muted);padding:6px 0">El gráfico aparece a partir de la segunda medida.</div>';
+  const W = 560, H = 150, pl = 36, pr = 10, pt = 10, pb = 22;
+  const t0 = s[0].epoch, t1 = s[s.length - 1].epoch, dt = Math.max(1, t1 - t0);
+  const mx = Math.max(1, ...s.map(p => p.m));
+  const X = p => pl + (p.epoch - t0) / dt * (W - pl - pr), Y = v => pt + (1 - v / mx) * (H - pt - pb);
+  const linea = (k, col) => `<polyline fill="none" stroke="${col}" stroke-width="2" points="${s.map(p => X(p).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join(' ')}"/>` +
+    s.map(p => `<circle cx="${X(p).toFixed(1)}" cy="${Y(p[k]).toFixed(1)}" r="3" fill="${col}"/>`).join('');
+  const marcas = s.map(p => (p.amp || p.med) ? `<text x="${X(p).toFixed(1)}" y="${(Y(p.m) - 7).toFixed(1)}" font-size="11" text-anchor="middle">${p.med ? '📰' : '📣'}</text>` : '').join('');
+  const hh = p => { const d = new Date(p.epoch); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto" role="img" aria-label="Evolución de publicaciones y cuentas">
+    <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="var(--border)"/><line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="var(--border)"/>
+    <text x="${pl - 4}" y="${pt + 8}" font-size="10" text-anchor="end" fill="var(--muted)">${mx}</text><text x="${pl - 4}" y="${H - pb}" font-size="10" text-anchor="end" fill="var(--muted)">0</text>
+    <text x="${pl}" y="${H - 6}" font-size="10" fill="var(--muted)">${hh(s[0])}</text><text x="${W - pr}" y="${H - 6}" font-size="10" text-anchor="end" fill="var(--muted)">${hh(s[s.length - 1])}</text>
+    ${linea('c', '#94a3b8')}${linea('m', '#0ea5e9')}${marcas}</svg>
+    <div style="font-size:12px;color:var(--muted)"><span style="color:#0ea5e9">●</span> Publicaciones acumuladas · <span style="color:#94a3b8">●</span> Cuentas distintas${s.some(p => p.amp) ? ' · 📣 cuenta de gran alcance' : ''}${s.some(p => p.med) ? ' · 📰 medio' : ''}</div>`;
+}
+
+function npAbrir(idNar) {
+  const nar = (APP.narrativas || []).find(n => n.ID_Narrativa === idNar) || {};
+  NP.id = idNar; NP.an = null;
+  abrirModal('Evolución de la difusión', `
+    <div style="font-size:14px;margin-bottom:8px;color:var(--mid)">${esc(tc(nar.Descripcion || '', 160))}</div>
+    <div id="np-estado"><div class="sp" style="display:inline-block"></div> Cargando…</div>
+    <div class="fg full" style="margin-top:12px"><label style="font-weight:700">Anotar una medida nueva</label>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Indica los totales acumulados desde que empezó la narrativa, no solo los nuevos desde la última vez.</div></div>
+    <div class="fx g8 fw">
+      <div class="fg" style="flex:1;min-width:150px"><label>Publicaciones encontradas *</label><input id="np-m" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div class="fg" style="flex:1;min-width:150px"><label>Cuentas distintas *</label><input id="np-c" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div class="fg" style="flex:1;min-width:150px"><label>Medida tomada hace (min)</label><input id="np-hace" type="number" min="0" max="720" step="1" value="0" title="0 si la medida es de ahora mismo"></div>
+    </div>
+    <div class="fg full"><label>Plataformas donde ya circula</label>
+      <div class="fx g8 fw" id="np-plat">${NP_PLATAFORMAS.map(p => `<label style="display:flex;align-items:center;gap:5px;font-size:13px;border:1px solid var(--border);border-radius:6px;padding:4px 8px"><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join('')}</div></div>
+    <div class="fx g8 fw" style="margin:6px 0">
+      <label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="np-amp"> 📣 La ha difundido una cuenta de gran alcance</label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="np-med"> 📰 La ha recogido un medio de comunicación</label></div>
+    <div class="fg full"><label>Nota <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="np-nota" type="text" maxlength="300" placeholder="Ej. búsqueda por la frase exacta, últimas 2 horas"></div>`,
+    'Registrar medida', 'btn-p', npRegistrar);
+  const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(760px,96vw)';
+  npCargar();
+}
+
+function npCargar() {
+  gas('getPulsosNarrativa', NP.id, r => { NP.an = r.analisis; npRender(r.pulsos || []); });
+}
+
+function npRender(pulsos) {
+  const box = document.getElementById('np-estado'); if (!box) return;
+  const an = NP.an || {};
+  const nar = (APP.narrativas || []).find(n => n.ID_Narrativa === NP.id) || {};
+  const sug = an.nivel >= 3 ? 5 : an.nivel === 2 ? 4 : 0;
+  const vAct = Number(nar.DIM_Velocidad) || 0;
+  const puedeSubir = sug && vAct && vAct < sug;
+  const ult = (pulsos || []).slice(-1)[0];
+  const puls = (an.serie || []).length;
+  box.innerHTML = `
+    <div class="fx ai g8 fw" style="margin-bottom:6px">${npBadge(an.estado)}
+      ${an.tasas && an.tasas.length ? `<span style="font-size:13px;color:var(--mid)">Ahora: <strong>${an.tasas[an.tasas.length - 1]}</strong> publicaciones/hora${an.factor ? ` · ×${an.factor} respecto a la medida anterior` : ''}</span>` : ''}
+      ${an.proy30 ? `<span style="font-size:13px;color:var(--mid)">Previsión en 30 min: <strong>~${an.proy30}</strong></span>` : ''}</div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:8px">${esc(an.recomendacion || '')}</div>
+    ${(an.senales || []).length ? `<ul style="margin:0 0 8px 18px;font-size:13px;line-height:1.5">${an.senales.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+    ${(an.avisos || []).map(a => `<div class="warn-box" style="margin-bottom:6px"><span>${esc(a)}</span></div>`).join('')}
+    ${npGrafico(an)}
+    ${puls ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">${puls} medida(s)${an.siguiente_min ? ` · conviene la siguiente en unos ${an.siguiente_min} minutos` : ''}${ult ? ` · última: ${esc(ult.Timestamp)} (${esc(ult.Operador || '')})` : ''}</div>` : ''}
+    ${puedeSubir ? `<div class="fx g8 fw" style="margin-top:8px;align-items:center"><button class="btn btn-r btn-sm" onclick="npSubirVelocidad(${sug})">⚖️ Subir velocidad a ${sug} y recalcular el NCRS</button>
+      <span style="font-size:12px;color:var(--muted)">Ahora está en ${vAct}. Lo decide el equipo; no se cambia solo.</span></div>` : ''}
+    ${(an.nivel || 0) >= 2 ? `<div class="fx g8 fw" style="margin-top:8px"><button class="btn btn-gh btn-sm" onclick="cerrarModales();ptElegir()">📋 Usar plantilla de aviso de desinformación</button></div>` : ''}`;
+}
+
+function npRegistrar() {
+  if (NP.ocupado) return;
+  const g = id => document.getElementById(id);
+  const m = g('np-m').value.trim(), c = g('np-c').value.trim();
+  if (m === '' || c === '') { toast('Indica las publicaciones y las cuentas distintas', 'err'); return; }
+  if (!/^\d+$/.test(m) || !/^\d+$/.test(c)) { toast('Usa números enteros', 'err'); return; }
+  if (Number(c) > Number(m)) { toast('Las cuentas distintas no pueden ser más que las publicaciones', 'err'); return; }
+  NP.ocupado = true; g('m-ok').disabled = true;
+  gas('registrarPulsoNarrativa', {
+    id_narrativa: NP.id, menciones: Number(m), cuentas: Number(c), hace_min: Number(g('np-hace').value) || 0,
+    plataformas: [...document.querySelectorAll('#np-plat input:checked')].map(x => x.value),
+    amplificador: g('np-amp').checked, medio: g('np-med').checked, nota: g('np-nota').value.trim(), operador: APP.operador
+  }, r => {
+    NP.ocupado = false; g('m-ok').disabled = false;
+    toast(r.cambio ? 'Medida registrada · estado: ' + r.analisis.estado : 'Medida registrada', 'ok');
+    ['np-m', 'np-c', 'np-nota'].forEach(i => { g(i).value = ''; }); g('np-hace').value = '0';
+    NP.an = r.analisis; gas('getPulsosNarrativa', NP.id, rr => { NP.an = rr.analisis; npRender(rr.pulsos || []); });
+    cargarNarrativas();
+  }, () => { NP.ocupado = false; const b = g('m-ok'); if (b) b.disabled = false; });
+}
+
+function npSubirVelocidad(v) {
+  if (!confirm('Se subirá la velocidad de la narrativa a ' + v + ' y se recalculará el NCRS. ¿Continuar?')) return;
+  gas('aplicarVelocidadSugerida', { id_narrativa: NP.id, operador: APP.operador }, r => {
+    toast('Velocidad ' + r.velocidad + ' · NCRS ' + r.ncrs, 'ok');
+    gas('getNarrativas', APP.incActivo.id, res => { APP.narrativas = res.data || []; renderNarrativas(APP.narrativas); npCargar(); });
+  });
+}
 
 // Arranque — funciona desde cualquier host (GitHub Pages, GAS, local...)
 document.addEventListener('DOMContentLoaded', init);
