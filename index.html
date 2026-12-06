@@ -579,6 +579,10 @@ input[type=range]{flex:1;accent-color:var(--primary)}
       <span class="lbl">Comunicación</span>
       <span class="nb-bx" id="bx-act">!</span>
     </button>
+    <button class="nb" data-v="plantillas" onclick="irA('plantillas')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><polyline points="8 16 10 18 14 14"/></svg>
+      <span class="lbl">Plantillas</span>
+    </button>
     <button class="nb" data-v="notas" onclick="irA('notas')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
       <span class="lbl">Notas internas</span>
@@ -767,7 +771,8 @@ input[type=range]{flex:1;accent-color:var(--primary)}
 
   <!-- ═══ ACTUALIZACIONES ═══ -->
   <section class="view" id="view-actualizaciones">
-    <div class="sh"><div class="sh-title">Comunicación pública</div></div>
+    <div class="sh"><div class="sh-title">Comunicación pública</div>
+      <button class="btn btn-gh" onclick="ptElegir()">📋 Usar plantilla aprobada</button></div>
     <div class="mod-tabs">
       <button class="mod-tab active" id="tab-nueva" onclick="cambiarTabAct('nueva')">✏️ Nueva actualización</button>
       <button class="mod-tab" id="tab-hist" onclick="cambiarTabAct('hist')">📋 Publicaciones realizadas</button>
@@ -1202,6 +1207,15 @@ input[type=range]{flex:1;accent-color:var(--primary)}
       <div id="int-fte-banner" class="info-box" style="margin-bottom:12px">Selecciona un incidente para ver sus fuentes vinculadas.</div>
       <div id="lista-fuentes-inc"></div>
     </div>
+  </section>
+
+  <!-- ═══ PLANTILLAS PRE-APROBADAS ═══ -->
+  <section class="view" id="view-plantillas">
+    <div class="sh"><div class="sh-title">Plantillas pre-aprobadas <span style="font-weight:400;color:var(--muted);font-size:14px;margin-left:8px">textos listos para publicar; el texto aprobado queda guardado en Slack</span></div>
+      <button class="btn btn-p" onclick="ptNueva()">＋ Nueva plantilla</button></div>
+    <div id="pt-aviso"></div>
+    <div id="pt-filtros" class="fx g8 fw ai" style="margin-bottom:12px"></div>
+    <div id="pt-lista"></div>
   </section>
 
   <!-- ═══ SIMULACROS ═══ -->
@@ -1775,7 +1789,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', simulacros:'Simulacros'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -1793,6 +1807,7 @@ function irA(v) {
   if (v === 'lecciones')    cargarLecciones();
   if (v === 'dashboard')    cargarDashboard();
   if (v === 'simulacros')   cargarSimulacros();
+  if (v === 'plantillas')   cargarPlantillas();
   if (v === 'incidentes')  cargarIncidentes();
   if (v === 'admin')       cargarAdmin();
   if (v === 'inteligencia') cargarInteligencia();
@@ -1807,6 +1822,7 @@ function cargarModulo(v) {
   if (v === 'lecciones')       cargarLecciones();
   if (v === 'mapa')            cargarMapaInc();
   if (v === 'sitrep')          cargarSitreps();
+  if (v === 'plantillas')      cargarPlantillas();
 }
 
 function mostrarSelectorInc(volver) {
@@ -1874,7 +1890,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, generarNotaActivacion: 150000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -2651,10 +2667,19 @@ function mostrarDraftsPanel(act) {
   document.getElementById('drafts-content').style.display = 'block';
   APP.drafts = {
     x:        act.Draft_X        || '',
+    bluesky:  act.Draft_Bluesky  || '',
     telegram: act.Draft_Telegram || '',
     whatsapp: act.Draft_WhatsApp || '',
+    facebook: act.Draft_Facebook || '',
     prensa:   act.Draft_Prensa   || ''
   };
+  const avBox = document.getElementById('advertencias-act');
+  if (avBox) {
+    const av = (act.Advertencias || '').split(' | ').filter(Boolean);
+    avBox.innerHTML = act.ID_Plantilla
+      ? `<div class="info-box" style="margin-bottom:8px">📋 Texto de una plantilla aprobada (v${esc(act.Version_Plantilla || '')}). Revísalo y publícalo; no hace falta generarlo con IA.</div>` + (av.length ? `<div class="warn-box" style="margin-bottom:0"><span>${av.map(esc).join('<br>')}</span></div>` : '')
+      : '';
+  }
   mostrarDraft(APP.canalDraft);
   const tieneActs = !!act.Draft_X;
   document.getElementById('btn-prensa').style.display = tieneActs ? 'inline-flex' : 'none';
@@ -3480,6 +3505,7 @@ function abrirModalNuevaLec() {
 function abrirModal(titulo, contenido, labelOk, clsBtn, onOk) {
   document.getElementById('m-title').textContent  = titulo;
   document.getElementById('m-body').innerHTML     = contenido;
+  const mm = document.querySelector('#modal-bd .modal'); if (mm) mm.style.width = '';
   const btn = document.getElementById('m-ok');
   btn.textContent = labelOk;
   btn.className   = `btn ${clsBtn}`;
@@ -3834,7 +3860,7 @@ function cargarAdmin() {
       return `<tr>
         <td class="mono">${esc(u.Email)}</td>
         <td><strong>${esc(u.Nombre)}</strong></td>
-        <td>${u.Rol==='Administrador'?`<span class="admin-tag">Admin</span>`:`<span class="bx bx-m">Operador</span>`}</td>
+        <td>${u.Rol==='Administrador'?`<span class="admin-tag">Admin</span>`:(u.Rol==='Responsable'?`<span class="bx bx-a">Responsable</span>`:`<span class="bx bx-m">Operador</span>`)}</td>
         <td>${activo?`<span class="bx bx-g">Activo</span>`:`<span class="bx bx-m">Inactivo</span>`}</td>
         <td class="mono">${esc(u.Fecha_Alta||'—')}</td>
         <td>${esc(u.Añadido_Por||'—')}</td>
@@ -3857,7 +3883,7 @@ function abrirModalNuevoUsuario() {
       <div class="fg full"><label>Nombre *</label>
         <input id="nu-nom" type="text" placeholder="Nombre completo"></div>
       <div class="fg full"><label>Rol</label>
-        <select id="nu-rol"><option>Operador</option><option>Administrador</option></select></div>
+        <select id="nu-rol"><option>Operador</option><option>Responsable</option><option>Administrador</option></select></div>
     </div>
   `, 'Añadir usuario', 'btn-p', () => {
     const email  = document.getElementById('nu-email').value.trim().toLowerCase();
@@ -6641,6 +6667,292 @@ function smEvalSlack() { if (SM._eval) subirTextoSlack('Evaluacion_simulacro', S
 function smCerrar() {
   abrirModal('Cerrar simulacro', `<p>Se cierra el simulacro. Consulta antes la evaluación si aún no la has revisado. Para sacarlo de la lista de abiertos, no hace falta borrarlo.</p>`, 'Cerrar simulacro', 'btn-r', () => {
     gas('cerrarIncidente', { id: SM.inc.ID_Incidente, operador: APP.operador }, () => { cerrarModales(); toast('Simulacro cerrado', 'ok'); SM.inc.Estado = 'Cerrado'; cargarSimulacros(); });
+  });
+}
+
+
+// ═══ MÓDULO DE PLANTILLAS PRE-APROBADAS ═════════════════════
+const PT = { data: [], filtro: 'todas', cat: '', ed: null, uso: null };
+const PT_CANALES = [
+  { k: 'X', ico: '𝕏', max: 280, filas: 3 }, { k: 'Bluesky', ico: '🦋', max: 300, filas: 3 },
+  { k: 'Telegram', ico: '✈', max: 0, filas: 6 }, { k: 'WhatsApp', ico: '💬', max: 0, filas: 5 }, { k: 'Facebook', ico: '📘', max: 0, filas: 5 }
+];
+const PT_AUTO = ['incidente', 'codigo', 'tipo', 'ubicacion', 'gravedad', 'hashtags', 'fecha', 'hora'];
+const PT_AYUDA = {
+  organismo: 'Ej. Protección Civil de Euskadi', enlace_oficial: 'https://…', cuenta_oficial: 'Ej. @112Euskadi',
+  afirmacion: 'Lo que circula, de forma literal y breve', dato_oficial: 'Lo que dice la fuente oficial', resumen_actividad: 'Una frase con lo que se ha hecho'
+};
+const PT_CAT_ICONO = { 'Activación': '📢', 'Cierre': '✅', 'Aviso de bulo': '⚠️', 'Desmentido': '❌', 'Autoprotección': '🛟', 'Otra': '📄' };
+const PT_CATS = ['Activación', 'Cierre', 'Aviso de bulo', 'Desmentido', 'Autoprotección', 'Otra'];
+const PT_CATS_FUENTE = ['Desmentido', 'Autoprotección'];
+
+function ptPuedeAprobar() { return ['Administrador', 'Responsable'].indexOf(APP.rol) !== -1; }
+function ptCargarDatos(cb) { gas('getPlantillas', undefined, r => { PT.data = r.data || []; if (cb) cb(); }); }
+function cargarPlantillas() { ptCargarDatos(ptRender); }
+
+function ptGrupos() {
+  const m = {};
+  PT.data.forEach(p => { (m[p.ID_Plantilla] = m[p.ID_Plantilla] || []).push(p); });
+  return Object.values(m).map(vs => {
+    vs.sort((a, b) => Number(b.Version) - Number(a.Version));
+    const vig = vs.find(v => v.Estado === 'Aprobada');
+    const enCurso = vs.find(v => v.Estado === 'Borrador' || v.Estado === 'Pendiente');
+    const cab = vig || enCurso || vs[0];
+    return { id: cab.ID_Plantilla, vs, vig, enCurso, cab };
+  });
+}
+function ptCoincide(g) {
+  if (PT.cat && g.cab.Categoria !== PT.cat) return false;
+  const f = PT.filtro;
+  if (f === 'todas') return g.vs.some(v => v.Estado !== 'Sustituida' && (v.Estado !== 'Retirada' || !g.vig));
+  if (f === 'aprobadas') return !!g.vig;
+  if (f === 'pendientes') return g.vs.some(v => v.Estado === 'Pendiente');
+  if (f === 'borradores') return g.vs.some(v => v.Estado === 'Borrador');
+  if (f === 'retiradas') return !g.vig && g.vs.some(v => v.Estado === 'Retirada');
+  return true;
+}
+function ptFiltro(f) { PT.filtro = f; ptRender(); }
+function ptFiltroCat(c) { PT.cat = c; ptRender(); }
+
+function ptRender() {
+  const box = document.getElementById('pt-lista'); if (!box) return;
+  const grupos = ptGrupos();
+  const pend = grupos.filter(g => g.vs.some(v => v.Estado === 'Pendiente')).length;
+  const cuenta = f => { const old = PT.filtro, oc = PT.cat; PT.filtro = f; PT.cat = ''; const n = grupos.filter(ptCoincide).length; PT.filtro = old; PT.cat = oc; return n; };
+  const chips = [['todas', 'Todas'], ['aprobadas', 'Aprobadas'], ['pendientes', 'Pendientes'], ['borradores', 'Borradores'], ['retiradas', 'Retiradas']];
+  document.getElementById('pt-filtros').innerHTML =
+    chips.map(c => `<button class="btn btn-sm ${PT.filtro === c[0] ? 'btn-p' : 'btn-gh'}" onclick="ptFiltro('${c[0]}')">${c[1]} (${cuenta(c[0])})</button>`).join('') +
+    `<select onchange="ptFiltroCat(this.value)" style="margin-left:auto"><option value="">Todas las categorías</option>${PT_CATS.map(c => `<option${PT.cat === c ? ' selected' : ''}>${c}</option>`).join('')}</select>`;
+  document.getElementById('pt-aviso').innerHTML = (pend && ptPuedeAprobar())
+    ? `<div class="warn-box" style="margin-bottom:12px"><span>Hay <strong>${pend}</strong> plantilla${pend === 1 ? '' : 's'} pendiente${pend === 1 ? '' : 's'} de tu aprobación.</span> <button class="btn btn-gh btn-sm" onclick="ptFiltro('pendientes')">Verlas</button></div>`
+    : (pend ? `<div class="info-box" style="margin-bottom:12px">${pend} plantilla${pend === 1 ? '' : 's'} esperando la aprobación del responsable.</div>` : '');
+  const l = grupos.filter(ptCoincide).sort((a, b) => (a.cab.Categoria || '').localeCompare(b.cab.Categoria || '') || (a.cab.Nombre || '').localeCompare(b.cab.Nombre || ''));
+  if (!l.length) { box.innerHTML = '<div class="empty"><div class="ei">📋</div><div class="em">No hay plantillas con este filtro</div></div>'; return; }
+  box.innerHTML = l.map(g => ptTarjeta(g)).join('');
+}
+
+function ptEstadoBadge(v) {
+  const cls = { Aprobada: 'bx-g', Pendiente: 'bx-a', Borrador: 'bx-m', Retirada: 'bx-m', Sustituida: 'bx-m' }[v.Estado] || 'bx-m';
+  return `<span class="bx ${cls}">${esc(v.Estado)} v${esc(v.Version)}</span>`;
+}
+function ptTarjeta(g) {
+  const c = g.cab, aprob = ptPuedeAprobar();
+  const nota = g.enCurso && g.enCurso.Comentario_Revision && g.enCurso.Estado === 'Borrador'
+    ? `<div class="warn-box" style="margin-top:8px"><span><strong>Devuelta por ${esc(g.enCurso.Revisado_Por || 'la jefatura')}:</strong> ${esc(g.enCurso.Comentario_Revision)}</span></div>` : '';
+  const meta = g.vig ? `Aprobada por ${esc(g.vig.Aprobado_Por || '—')} el ${esc(g.vig.Fecha_Aprobacion || '—')} · ${Number(g.vig.Usos || 0)} uso${Number(g.vig.Usos || 0) === 1 ? '' : 's'}`
+    : (c.Estado === 'Pendiente' ? `Propuesta por ${esc(c.Propuesto_Por || c.Creado_Por || '—')}` : `Creada por ${esc(c.Creado_Por || '—')}`);
+  const huecos = c.Huecos ? c.Huecos.split(',').map(h => h.trim()).filter(h => h && PT_AUTO.indexOf(h) === -1) : [];
+  const b = [];
+  if (g.vig) b.push(`<button class="btn btn-p btn-sm" onclick="ptUsar('${g.id}')">▶ Usar</button>`);
+  if (g.enCurso && g.enCurso.Estado === 'Pendiente' && aprob) b.push(`<button class="btn btn-p btn-sm" onclick="ptRevisar('${g.id}',${g.enCurso.Version})">Revisar y aprobar</button>`);
+  if (g.enCurso && g.enCurso.Estado === 'Borrador') b.push(`<button class="btn btn-gh btn-sm" onclick="ptProponer('${g.id}',${g.enCurso.Version})">Proponer para aprobación</button>`);
+  b.push(`<button class="btn btn-gh btn-sm" onclick="ptEditar('${g.id}')">${g.enCurso ? 'Editar' : (g.vig ? 'Ver / editar' : 'Ver')}</button>`);
+  if (g.vig && aprob) b.push(`<button class="btn btn-gh btn-sm" onclick="ptRetirar('${g.id}')">Retirar</button>`);
+  if (g.enCurso) b.push(`<button class="btn btn-gh btn-sm" style="color:var(--red)" onclick="ptDescartar('${g.id}',${g.enCurso.Version})">Descartar</button>`);
+  b.push(`<button class="btn btn-gh btn-sm" onclick="ptHistorial('${g.id}')">Historial</button>`);
+  return `<div class="alert-card" style="margin:8px 0">
+    <div class="fx ai g8 fw"><strong style="flex:1;min-width:220px">${PT_CAT_ICONO[c.Categoria] || '📄'} ${esc(c.Nombre)}</strong>
+      <span class="bx bx-m">${esc(c.Categoria)}</span>${ptEstadoBadge(g.vig || g.enCurso || c)}
+      ${g.vig && g.enCurso ? `<span class="bx bx-a" title="Hay una versión nueva en curso">v${esc(g.enCurso.Version)} ${esc(g.enCurso.Estado.toLowerCase())}</span>` : ''}</div>
+    <div style="font-size:13px;color:var(--muted);margin-top:4px">${meta}${huecos.length ? ' · Pide: ' + huecos.map(h => `<span class="mono">${esc(h.replace(/_/g, ' '))}</span>`).join(', ') : ''}</div>
+    ${c.Notas_Uso ? `<div style="font-size:13px;margin-top:4px">${esc(c.Notas_Uso)}</div>` : ''}
+    ${nota}
+    <div class="fx g8 fw" style="margin-top:8px">${b.join('')}</div></div>`;
+}
+
+// ── Editor ──
+function ptHuecosDe(t) {
+  const ok = [], mal = [];
+  Object.keys(t).forEach(k => String(t[k] || '').replace(/\{[^{}]*\}/g, m => {
+    if (/^\{[a-z][a-z0-9_]{0,40}\}$/.test(m)) { const n = m.slice(1, -1); if (ok.indexOf(n) === -1) ok.push(n); } else if (mal.indexOf(m) === -1) mal.push(m); return m;
+  }));
+  return { ok, mal };
+}
+function ptEditar(id) { const g = ptGrupos().find(x => x.id === id); if (!g) return; ptEditor(g.enCurso || g.vig || g.cab, g); }
+function ptNueva() { ptEditor(null, null); }
+function ptEditor(v, g) {
+  PT.ed = v ? { id: v.ID_Plantilla, version: Number(v.Version), estado: v.Estado } : { id: '', version: 0, estado: '' };
+  const txt = c => v ? (v['Texto_' + c.k] || '') : '';
+  const nuevaVersion = v && v.Estado !== 'Borrador' && v.Estado !== 'Pendiente';
+  abrirModal(v ? (nuevaVersion ? 'Plantilla (al guardar se crea la versión ' + (Math.max.apply(null, g.vs.map(x => Number(x.Version))) + 1) + ')' : 'Editar plantilla') : 'Nueva plantilla', `
+    ${v && v.Comentario_Revision && v.Estado === 'Borrador' ? `<div class="warn-box" style="margin-bottom:10px"><span><strong>Comentario de la revisión:</strong> ${esc(v.Comentario_Revision)}</span></div>` : ''}
+    ${v && v.Estado === 'Pendiente' ? '<div class="info-box" style="margin-bottom:10px">Está pendiente de aprobación. Si la modificas, vuelve a ser un borrador.</div>' : ''}
+    <div class="fx g8 fw">
+      <div class="fg" style="flex:2;min-width:240px"><label>Nombre *</label><input id="pt-nom" type="text" maxlength="120" value="${esc(v ? v.Nombre : '')}" placeholder="Ej. Desmentido con fuente oficial"></div>
+      <div class="fg" style="flex:1;min-width:170px"><label>Categoría *</label><select id="pt-cat" onchange="ptContar()">${PT_CATS.map(c => `<option${v && v.Categoria === c ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+    </div>
+    <details style="margin:8px 0;border:1px solid var(--border);border-radius:8px;padding:8px 10px"><summary style="cursor:pointer;font-weight:600">✨ Redactar con ayuda de la IA (opcional)</summary>
+      <div class="fg full" style="margin-top:8px"><label>¿Qué situación cubre?</label><textarea id="pt-ia-desc" rows="2" placeholder="Ej. Aviso a la población cuando hay tormenta fuerte en la costa."></textarea></div>
+      <div class="fg full"><label>Texto oficial del que salen las pautas (si es de autoprotección, pégalo aquí)</label><textarea id="pt-ia-ofi" rows="3" placeholder="Pega el texto literal del organismo. La IA no añadirá consejos que no estén aquí."></textarea></div>
+      <button class="btn btn-gh btn-sm" type="button" onclick="ptIA()">✨ Proponer textos</button> <span style="font-size:12px;color:var(--muted)">Rellena los campos de abajo. Revísalos siempre.</span>
+      <div id="pt-ia-adv"></div>
+    </details>
+    <div class="info-box" style="font-size:13px;margin:8px 0">Pon entre llaves lo que cambia en cada incidente, en minúsculas: <span class="mono">{organismo}</span>, <span class="mono">{enlace_oficial}</span>… ARGOS rellena solo <span class="mono">${PT_AUTO.map(a => '{' + a + '}').join(' ')}</span>; el resto lo pedirá al usarla.</div>
+    ${PT_CANALES.map(c => `<div class="fg full" style="margin-top:6px"><label>${c.ico} ${c.k} <span id="pt-n-${c.k}" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
+      <textarea id="pt-t-${c.k}" rows="${c.filas}" oninput="ptContar()">${esc(txt(c))}</textarea></div>`).join('')}
+    <button class="btn btn-gh btn-sm" type="button" style="margin-top:6px" onclick="ptIgualar()">Copiar a los canales vacíos (X→Bluesky, Telegram→WhatsApp y Facebook)</button>
+    <div id="pt-huecos" style="margin:8px 0;font-size:13px"></div>
+    <div class="fg full"><label>Fuente oficial <span id="pt-fte-req" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
+      <input id="pt-fte" type="text" value="${esc(v ? v.Fuente_Oficial : '')}" placeholder="Organismo y documento en que se apoya el texto"></div>
+    <div class="fg full"><label>Notas de uso</label><textarea id="pt-notas" rows="2" placeholder="Cuándo usarla y cuándo no.">${esc(v ? v.Notas_Uso : '')}</textarea></div>
+    <div class="fx g8" style="margin-top:8px"><button class="btn btn-gh" type="button" onclick="ptGuardar(true)">Guardar y proponer para aprobación</button></div>`,
+    'Guardar borrador', 'btn-p', () => ptGuardar(false));
+  ptAncho(); ptContar();
+}
+function ptAncho() { const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(860px,96vw)'; }
+function ptContar() {
+  const t = {};
+  PT_CANALES.forEach(c => {
+    const el = document.getElementById('pt-t-' + c.k); if (!el) return; t[c.k] = el.value;
+    const n = el.value.length; const lim = c.max && n > c.max;
+    const s = document.getElementById('pt-n-' + c.k); if (s) { s.textContent = n ? n + (c.max ? ' / ' + c.max + ' (con los huecos sin rellenar)' : ' caracteres') : ''; s.style.color = lim ? 'var(--amber,#B45309)' : 'var(--muted)'; }
+  });
+  const h = ptHuecosDe(t);
+  const box = document.getElementById('pt-huecos'); if (!box) return;
+  box.innerHTML = (h.ok.length ? 'Huecos: ' + h.ok.map(n => PT_AUTO.indexOf(n) !== -1 ? `<span class="bx bx-g" title="Se rellena solo">${n}</span>` : `<span class="bx bx-a" title="Se pedirá al usarla">${n}</span>`).join(' ') : 'Sin huecos: el texto se publicará tal cual.') +
+    (h.mal.length ? `<div class="warn-box" style="margin-top:6px"><span>Hueco mal escrito: ${h.mal.map(esc).join(' ')}. Usa minúsculas, números o guion bajo.</span></div>` : '');
+  const cat = document.getElementById('pt-cat'), rq = document.getElementById('pt-fte-req');
+  if (cat && rq) rq.textContent = PT_CATS_FUENTE.indexOf(cat.value) !== -1 ? '· obligatoria en esta categoría' : '· opcional';
+}
+function ptIgualar() {
+  const v = k => document.getElementById('pt-t-' + k);
+  [['X', 'Bluesky'], ['Telegram', 'WhatsApp'], ['Telegram', 'Facebook']].forEach(p => { if (v(p[0]).value.trim() && !v(p[1]).value.trim()) v(p[1]).value = v(p[0]).value; });
+  ptContar();
+}
+function ptLeerEditor() {
+  const textos = {}; PT_CANALES.forEach(c => { textos[c.k] = document.getElementById('pt-t-' + c.k).value; });
+  return { nombre: document.getElementById('pt-nom').value.trim(), categoria: document.getElementById('pt-cat').value, textos,
+    fuente_oficial: document.getElementById('pt-fte').value.trim(), notas_uso: document.getElementById('pt-notas').value.trim() };
+}
+function ptGuardar(proponer) {
+  const d = ptLeerEditor();
+  if (d.nombre.length < 4) { toast('Ponle un nombre descriptivo', 'err'); return; }
+  if (!PT_CANALES.some(c => d.textos[c.k].trim())) { toast('Escribe al menos un texto', 'err'); return; }
+  if (proponer && PT_CATS_FUENTE.indexOf(d.categoria) !== -1 && !d.fuente_oficial) { toast('Indica la fuente oficial para proponerla', 'err'); return; }
+  gas('guardarPlantilla', Object.assign(d, { id_plantilla: PT.ed.id || undefined, version: PT.ed.version || undefined, operador: APP.operador }), r => {
+    if (!proponer) { cerrarModales(); toast('Borrador guardado', 'ok'); cargarPlantillas(); return; }
+    gas('proponerPlantilla', { id_plantilla: r.id, version: r.version, operador: APP.operador }, () => { cerrarModales(); toast('Propuesta enviada a la jefatura', 'ok'); cargarPlantillas(); });
+  });
+}
+function ptIA() {
+  const desc = document.getElementById('pt-ia-desc').value.trim();
+  if (desc.length < 10) { toast('Describe qué situación cubre la plantilla', 'err'); return; }
+  toast('Redactando… puede tardar un minuto', 'info');
+  gas('generarBorradorPlantilla', { descripcion: desc, categoria: document.getElementById('pt-cat').value, texto_oficial: document.getElementById('pt-ia-ofi').value,
+    fuente_oficial: document.getElementById('pt-fte').value }, r => {
+    if (!document.getElementById('pt-nom').value.trim() && r.nombre) document.getElementById('pt-nom').value = r.nombre;
+    PT_CANALES.forEach(c => { if (r.textos[c.k]) document.getElementById('pt-t-' + c.k).value = r.textos[c.k]; });
+    if (r.notas_uso && !document.getElementById('pt-notas').value.trim()) document.getElementById('pt-notas').value = r.notas_uso;
+    document.getElementById('pt-ia-adv').innerHTML = (r.advertencias || []).length ? `<div class="warn-box" style="margin-top:8px"><span><strong>A comprobar:</strong><br>${r.advertencias.map(esc).join('<br>')}</span></div>` : '';
+    ptContar(); toast('Textos propuestos: revísalos antes de guardar', 'ok');
+  }, null, 150000);
+}
+
+// ── Circuito de aprobación ──
+function ptProponer(id, ver) {
+  gas('proponerPlantilla', { id_plantilla: id, version: ver, operador: APP.operador }, () => { toast('Propuesta enviada a la jefatura', 'ok'); cargarPlantillas(); });
+}
+function ptTextosHTML(v) {
+  return PT_CANALES.filter(c => (v['Texto_' + c.k] || '').trim()).map(c => `<div style="margin-top:8px"><div style="font-size:12px;font-weight:700;color:var(--muted)">${c.ico} ${c.k}</div>
+    <pre style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:2px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px">${esc(v['Texto_' + c.k])}</pre></div>`).join('');
+}
+function ptRevisar(id, ver) {
+  const v = PT.data.find(x => x.ID_Plantilla === id && Number(x.Version) === Number(ver)); if (!v) return;
+  const ant = PT.data.find(x => x.ID_Plantilla === id && x.Estado === 'Aprobada');
+  abrirModal('Revisar plantilla · v' + ver, `
+    <div><strong>${esc(v.Nombre)}</strong> <span class="bx bx-m">${esc(v.Categoria)}</span></div>
+    <div style="font-size:13px;color:var(--muted);margin:4px 0">Propuesta por ${esc(v.Propuesto_Por || v.Creado_Por || '—')} el ${esc(v.Fecha_Propuesta || '—')}${ant ? ' · sustituirá a la v' + esc(ant.Version) : ''}</div>
+    ${v.Fuente_Oficial ? `<div class="info-box" style="margin:6px 0"><strong>Fuente oficial:</strong> ${esc(v.Fuente_Oficial)}</div>` : '<div class="info-box" style="margin:6px 0">Sin fuente oficial indicada.</div>'}
+    ${v.Notas_Uso ? `<div style="font-size:13px;margin:4px 0"><strong>Uso:</strong> ${esc(v.Notas_Uso)}</div>` : ''}
+    ${ptTextosHTML(v)}
+    <div class="fx g8" style="margin-top:12px"><button class="btn btn-gh btn-sm" onclick="ptDevolver('${id}',${ver})">↩ Devolver con comentario</button></div>`,
+    '✅ Aprobar', 'btn-p', () => {
+      gas('aprobarPlantilla', { id_plantilla: id, version: ver, email: APP.email, operador: APP.operador }, () => { cerrarModales(); toast('Plantilla aprobada y guardada en Slack', 'ok'); cargarPlantillas(); });
+    });
+  ptAncho();
+}
+function ptDevolver(id, ver) {
+  abrirModal('Devolver plantilla', `<div class="fg full"><label>¿Qué hay que corregir? *</label><textarea id="pt-motivo" rows="3"></textarea></div>`, 'Devolver', 'btn-r', () => {
+    const m = document.getElementById('pt-motivo').value.trim(); if (!m) { toast('Indica qué hay que corregir', 'err'); return; }
+    gas('devolverPlantilla', { id_plantilla: id, version: ver, email: APP.email, operador: APP.operador, motivo: m }, () => { cerrarModales(); toast('Devuelta al autor', 'ok'); cargarPlantillas(); });
+  });
+}
+function ptRetirar(id) {
+  abrirModal('Retirar plantilla', `<p style="margin:0 0 8px">Dejará de poder usarse. Los textos ya preparados no cambian.</p><div class="fg full"><label>Motivo *</label><textarea id="pt-motivo" rows="2"></textarea></div>`, 'Retirar', 'btn-r', () => {
+    const m = document.getElementById('pt-motivo').value.trim(); if (!m) { toast('Indica el motivo', 'err'); return; }
+    gas('retirarPlantilla', { id_plantilla: id, email: APP.email, operador: APP.operador, motivo: m }, () => { cerrarModales(); toast('Plantilla retirada', 'ok'); cargarPlantillas(); });
+  });
+}
+function ptDescartar(id, ver) {
+  abrirModal('Descartar versión', `<p style="margin:0">Se descarta esta versión en preparación. La versión aprobada, si la hay, sigue vigente.</p>`, 'Descartar', 'btn-r', () => {
+    gas('descartarPlantilla', { id_plantilla: id, version: ver, email: APP.email, operador: APP.operador }, () => { cerrarModales(); toast('Versión descartada', 'ok'); cargarPlantillas(); });
+  });
+}
+function ptHistorial(id) {
+  gas('getTrazaPlantilla', id, r => {
+    const l = r.data || [];
+    abrirModal('Historial de la plantilla', l.length ? `<div class="tw"><table style="width:100%"><thead><tr><th>Fecha</th><th>Versión</th><th>Acción</th><th>Usuario</th><th>Detalle</th></tr></thead><tbody>${l.map(x =>
+      `<tr><td class="mono">${esc(x.Timestamp)}</td><td>v${esc(x.Version)}</td><td>${esc(x.Accion)}</td><td>${esc(x.Usuario)}</td><td style="white-space:normal">${esc(x.Detalle)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><div class="em">Sin movimientos</div></div>', 'Cerrar', 'btn-gh', cerrarModales);
+    ptAncho();
+  });
+}
+
+// ── Uso en un incidente ──
+function ptMemoKey() { return 'argos_pt_memo_' + (APP.incActivo ? APP.incActivo.id : ''); }
+function ptMemo() { try { return JSON.parse(localStorage.getItem(ptMemoKey()) || '{}'); } catch (e) { return {}; } }
+function ptElegir() {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); mostrarSelectorInc('actualizaciones'); return; }
+  ptCargarDatos(() => {
+    const ap = ptGrupos().filter(g => g.vig).sort((a, b) => (a.cab.Categoria || '').localeCompare(b.cab.Categoria || '') || a.cab.Nombre.localeCompare(b.cab.Nombre));
+    abrirModal('Usar una plantilla aprobada', ap.length ? ap.map(g => `<div class="fx ai g8" style="padding:7px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1"><div><strong>${PT_CAT_ICONO[g.vig.Categoria] || '📄'} ${esc(g.vig.Nombre)}</strong></div><div style="font-size:12px;color:var(--muted)">${esc(g.vig.Categoria)} · v${esc(g.vig.Version)}${g.vig.Notas_Uso ? ' · ' + esc(tc(g.vig.Notas_Uso, 90)) : ''}</div></div>
+      <button class="btn btn-p btn-sm" onclick="ptUsar('${g.id}')">Usar</button></div>`).join('')
+      : '<div class="info-box">Todavía no hay plantillas aprobadas. Pide a la jefatura que apruebe las de la biblioteca (menú «Plantillas»).</div>', 'Cerrar', 'btn-gh', cerrarModales);
+  });
+}
+function ptUsar(id) {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); mostrarSelectorInc('plantillas'); return; }
+  gas('usarPlantilla', { id_plantilla: id, id_incidente: APP.incActivo.id, solo_vista: true }, r => {
+    const g = ptGrupos().find(x => x.id === id); const nombre = g && g.vig ? g.vig.Nombre : 'Plantilla';
+    const pedir = (r.huecos || []).filter(h => (r.auto || []).indexOf(h) === -1);
+    PT.uso = { id, textos: r.textos, pedir, nombre, auto: r.auto || [] };
+    const memo = ptMemo();
+    abrirModal('Usar plantilla · ' + nombre, `
+      <div class="info-box" style="margin-bottom:8px">Incidente: <strong>${esc(APP.incActivo.nombre || APP.incActivo.id)}</strong>. ${PT.uso.auto.length ? 'ARGOS ya ha rellenado: ' + PT.uso.auto.map(a => `<span class="mono">${a}</span>`).join(', ') + '.' : ''}</div>
+      ${pedir.length ? pedir.map(h => `<div class="fg full" style="margin-top:6px"><label>${esc(h.replace(/_/g, ' '))}${h === 'hashtags' ? ' (opcional)' : ' *'}</label>
+        <input id="pt-v-${h}" type="text" oninput="ptPrevia()" value="${esc(memo[h] || '')}" placeholder="${esc(PT_AYUDA[h] || '')}"></div>`).join('') : '<div style="font-size:13px;color:var(--muted)">No hace falta rellenar nada.</div>'}
+      <div id="pt-prev" style="margin-top:12px"></div>
+      <div id="pt-prev-av"></div>`, 'Preparar borrador', 'btn-p', ptCrearUso);
+    ptAncho(); ptPrevia();
+  });
+}
+function ptValoresUso() {
+  const v = {}; (PT.uso ? PT.uso.pedir : []).forEach(h => { const el = document.getElementById('pt-v-' + h); if (el && el.value.trim()) v[h] = el.value.trim(); }); return v;
+}
+function ptPrevia() {
+  if (!PT.uso) return; const vals = ptValoresUso(); const av = [];
+  const html = PT_CANALES.filter(c => PT.uso.textos[c.k]).map(c => {
+    const t = PT.uso.textos[c.k].replace(/\{([a-z][a-z0-9_]{0,40})\}/g, (m, n) => vals[n] ? vals[n] : m);
+    const falta = /\{[a-z][a-z0-9_]*\}/.test(t) && !/^\{hashtags\}$/.test(t);
+    if (c.max && !falta && t.length > c.max) av.push(c.k + ': ' + t.length + ' caracteres (límite ' + c.max + ').');
+    return `<div style="margin-top:8px"><div style="font-size:12px;font-weight:700;color:var(--muted)">${c.ico} ${c.k} <span style="font-weight:400">· ${t.length} caracteres</span></div>
+      <pre style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:2px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px">${esc(t).replace(/\{([a-z][a-z0-9_]*)\}/g, '<mark>{$1}</mark>')}</pre></div>`;
+  }).join('');
+  document.getElementById('pt-prev').innerHTML = '<div style="font-weight:700">Vista previa</div>' + html;
+  document.getElementById('pt-prev-av').innerHTML = av.length ? `<div class="warn-box" style="margin-top:8px"><span>${av.map(esc).join('<br>')} Podrás acortarlo en Comunicación antes de publicar.</span></div>` : '';
+}
+function ptCrearUso() {
+  const vals = ptValoresUso();
+  const falta = PT.uso.pedir.filter(h => h !== 'hashtags' && !vals[h]);
+  if (falta.length) { toast('Falta rellenar: ' + falta.map(h => h.replace(/_/g, ' ')).join(', '), 'err'); return; }
+  const memo = ptMemo(); Object.keys(vals).forEach(k => { if (['organismo', 'enlace_oficial', 'cuenta_oficial'].indexOf(k) !== -1) memo[k] = vals[k]; });
+  try { localStorage.setItem(ptMemoKey(), JSON.stringify(memo)); } catch (e) {}
+  gas('usarPlantilla', { id_plantilla: PT.uso.id, id_incidente: APP.incActivo.id, valores: vals, operador: APP.operador }, r => {
+    cerrarModales(); toast('Borrador preparado: revísalo y publícalo', 'ok');
+    gas('getActualizaciones', APP.incActivo.id, a => {
+      APP.acts = a.data || []; irA('actualizaciones'); cambiarTabAct('nueva');
+      setTimeout(() => selActualizacion(r.id), 400);
+    });
   });
 }
 
