@@ -1043,8 +1043,8 @@ body.gas-lento #gas-pill{display:flex}
       <div class="card" style="margin-bottom:16px">
         <div class="fx ai g12 fw">
           <div style="flex:1">
-            <div style="font-family:var(--serif);font-size:17px;font-weight:600;color:var(--primary)">Generación de hipótesis con IA + búsqueda web</div>
-            <div style="font-size:14.5px;color:var(--muted);margin-top:3px">El sistema analizará el incidente, buscará precedentes históricos reales en internet y generará 4 hipótesis operativas.</div>
+            <div style="font-family:var(--serif);font-size:17px;font-weight:600;color:var(--primary)">Generación de hipótesis con IA y precedentes oficiales</div>
+            <div style="font-size:14.5px;color:var(--muted);margin-top:3px">El sistema analizará el incidente, consultará precedentes oficiales de GDACS (ONU y Comisión Europea) cuando el tipo de incidente lo permita y generará 4 hipótesis operativas. Los precedentes con enlace son verificables; el resto se marcan como orientativos.</div>
           </div>
           <button class="btn btn-s" id="btn-gen-hip" onclick="generarHipotesis()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -2027,6 +2027,45 @@ function autoriaHistorial(id) {
       <td style="white-space:normal;font-size:13px">${esc(t.Detalle)}${t.Texto ? `<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--secondary)">Ver el texto de ese momento</summary><div style="white-space:pre-wrap;margin-top:4px;padding:6px 8px;background:var(--bg,#f4f6f9);border-radius:6px">${esc(t.Texto)}</div></details>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <div style="font-size:12px;color:var(--muted);margin-top:8px">Las actualizaciones anteriores a esta versión de ARGOS no tienen historial detallado; solo constan el autor de la creación y, si se marcó, el de la publicación.</div>`
       : '<div class="empty"><div class="em">Todavía no hay historial para esta actualización.</div></div><div style="font-size:12px;color:var(--muted)">Las actualizaciones anteriores a esta versión de ARGOS no tienen historial detallado.</div>';
+  });
+}
+
+
+// ═══ PRECEDENTES OFICIALES Y VALORACIÓN DE HIPÓTESIS ═════════
+function hipFuentesHtml(data) {
+  const po = data && data.precedentes_oficiales; let h = '';
+  if (po) {
+    if (po.error) h += `<div class="warn-box" style="margin-bottom:10px">No se pudieron consultar los precedentes oficiales (${esc(po.error)}). Todos los precedentes de este análisis son orientativos.</div>`;
+    else if (po.motivo === 'sin_cobertura') h += `<div class="info-box" style="margin-bottom:10px">Para este tipo de incidente no hay una fuente oficial automática de precedentes (GDACS cubre terremotos, ciclones, inundaciones, volcanes, sequías e incendios forestales). Los precedentes de este análisis son orientativos: compruébalos antes de citarlos fuera de ARGOS.</div>`;
+    else h += `<div class="info-box" style="margin-bottom:10px">Se han consultado ${Number(po.consultados) || 0} precedentes oficiales de GDACS (ONU y Comisión Europea). Los que llevan «Verificado» salen tal cual de esa fuente; el resto son orientativos.</div>`;
+  }
+  const b = APP._hipBal;
+  if (b && b.ok && b.total) {
+    const f = n => { const x = b.niveles && b.niveles[n]; return x && x.n ? `${n}: ${x.pct} % (${x.n})` : `${n}: sin datos`; };
+    h += `<div style="font-size:13px;color:var(--mid);margin-bottom:10px">📊 Aciertos de ARGOS según las valoraciones del equipo · ${f('Alta')} · ${f('Media')} · ${f('Baja')}. La IA recibe estos datos cuando hay al menos 5 casos de un nivel.</div>`;
+  }
+  return h;
+}
+function hipValoracionHtml(data, v, hip, num) {
+  const ver = (APP._hipVersiones || [])[v]; if (!ver || !ver.id) return '';
+  const x = (APP._hipVal || {})[ver.id + '|' + num];
+  const ic = { 'Se cumplió': '✅', 'Se cumplió en parte': '🟡', 'No se cumplió': '❌' };
+  return `<div class="hx-sec"><div class="hx-lab">Valoración posterior</div>
+    ${x ? `<div style="font-size:14px">${ic[x.Resultado] || ''} <strong>${esc(x.Resultado)}</strong> · ${esc(x.Operador)} · ${esc(x.Timestamp)}${x.Nota ? `<div style="color:var(--mid);margin-top:2px">${esc(x.Nota)}</div>` : ''}</div>` : '<div style="font-size:14px;color:var(--muted)">Sin valorar. Cuando se sepa qué ocurrió, indícalo: así ARGOS aprende qué tan fiables son sus hipótesis.</div>'}
+    <button class="btn btn-gh btn-sm" style="margin-top:6px" onclick="hipValorar('${esc(ver.id)}',${Number(num)})">${x ? 'Cambiar valoración' : '📝 Valorar'}</button></div>`;
+}
+function hipValorar(idHip, num) {
+  const x = (APP._hipVal || {})[idHip + '|' + num];
+  abrirModal('¿Se cumplió esta hipótesis?', `
+    <div class="fgr"><div class="fg full"><label>Resultado</label>
+      ${['Se cumplió', 'Se cumplió en parte', 'No se cumplió'].map(o => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="radio" name="hv-res" value="${o}" ${x && x.Resultado === o ? 'checked' : ''}> ${o}</label>`).join('')}</div>
+    <div class="fg full"><label>Qué pasó realmente (opcional)</label><textarea id="hv-nota" rows="3" placeholder="Ej.: el bulo apareció a las 3 horas, pero con menos alcance del previsto">${x ? esc(x.Nota || '') : ''}</textarea></div></div>
+    <div style="font-size:13px;color:var(--muted)">Quedará registrado a nombre de ${esc(APP.operador || 'usuario sin identificar')}.</div>`, 'Guardar valoración', 'btn-p', () => {
+    const r = document.querySelector('input[name="hv-res"]:checked');
+    if (!r) { toast('Elige un resultado', 'err'); return; }
+    gas('valorarHipotesis', { id_hipotesis: idHip, numero: num, resultado: r.value, nota: document.getElementById('hv-nota').value, operador: APP.operador }, () => {
+      cerrarModales(); toast('Valoración guardada', 'ok'); cargarHipotesis();
+    });
   });
 }
 
@@ -3212,10 +3251,14 @@ function cargarHipotesis() {
   gas('getHipotesis', APP.incActivo.id, res => {
     const vers = [];
     (res.data || []).forEach(r => {
-      try { vers.push({ ts: r.Timestamp || '', grav: r.Gravedad || '', sit: r.Situacion_Snapshot || '', data: JSON.parse(r.JSON_Completo || '{}') }); } catch(_) {}
+      try { vers.push({ id: r.ID_Hipotesis, ts: r.Timestamp || '', grav: r.Gravedad || '', sit: r.Situacion_Snapshot || '', data: JSON.parse(r.JSON_Completo || '{}') }); } catch(_) {}
     });
     APP._hipVersiones = vers;
-    if (vers.length) renderHipotesisHist();
+    const pinta = () => { if (vers.length) renderHipotesisHist(); };
+    gas('getValoracionesHipotesis', APP.incActivo.id, vr => {
+      APP._hipVal = {}; (vr.data || []).forEach(x => { APP._hipVal[x.ID_Hipotesis + '|' + x.Numero] = x; });
+      gas('getBalancePredictivo', null, b => { APP._hipBal = b; pinta(); }, pinta);
+    }, pinta);
   });
 }
 
@@ -3239,7 +3282,7 @@ function generarHipotesis() {
     aiDone();
     btn.disabled = false;
     btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Generar análisis predictivo';
-    APP._hipVersiones = (APP._hipVersiones || []).concat([{ ts: new Date().toLocaleString('es-ES'), grav: '', sit: '', data: res.hipotesis || {} }]);
+    APP._hipVersiones = (APP._hipVersiones || []).concat([{ id: res.id, ts: new Date().toLocaleString('es-ES'), grav: '', sit: '', data: res.hipotesis || {} }]);
     renderHipotesisHist();
     toast('Análisis predictivo completado. Los anteriores se conservan en «Análisis anteriores».', 'ok');
   }, () => {
@@ -3348,7 +3391,7 @@ function _htmlHipotesis(data, v, abiertas) {
   const hips = (data && data.hipotesis) || [];
   if (!hips.length) return '<div class="empty"><div class="ei">🔮</div><div class="em">Este análisis no contiene hipótesis.</div></div>';
   const catCls = { 'Evolución física':'H1', 'Narrativas hostiles':'H2', 'Comportamiento ciudadano':'H3', 'Estrategia informativa':'H4' };
-  let h = '';
+  let h = hipFuentesHtml(data);
   if (data.resumen_ejecutivo) {
     const fr = _frases(data.resumen_ejecutivo);
     h += `<div class="card" style="margin-bottom:16px">
@@ -3374,10 +3417,12 @@ function _htmlHipotesis(data, v, abiertas) {
         <div class="hx-sec"><div class="hx-lab">Qué puede ocurrir</div>${_ul(puntos)}</div>
         ${ind.length ? `<div class="hx-sec"><div class="hx-lab">Señales a vigilar</div>${_ul(ind)}</div>` : ''}
         ${prec.descripcion ? `<div class="hx-sec hx-prec">
-          <div class="hx-lab" style="color:var(--secondary)">📚 Precedente histórico</div>
+          <div class="hx-lab" style="color:var(--secondary)">📚 Precedente histórico ${prec.verificado ? '<span class="bx bx-g" title="Dato procedente de una fuente oficial">✓ Verificado</span>' : '<span class="bx bx-a" title="Lo aporta la IA de memoria; compruébalo antes de citarlo fuera de ARGOS">Orientativo · sin verificar</span>'}</div>
           <div>${esc(prec.descripcion)}</div>
           ${prec.lugar_fecha ? `<div style="font-size:14px;color:var(--muted);margin-top:4px">${esc(prec.lugar_fecha)}${prec.fuente ? ' · ' + esc(prec.fuente) : ''}</div>` : ''}
+          ${prec.verificado && /^https:\/\//.test(prec.enlace || '') ? `<div style="margin-top:4px"><a href="${esc(prec.enlace)}" target="_blank" rel="noopener noreferrer">🔗 Ver ficha oficial</a></div>` : ''}
         </div>` : ''}
+        ${hipValoracionHtml(data, v, hip, num)}
         ${_htmlQueHacer(hip, i, v)}
       </div>
     </details>`;
