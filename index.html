@@ -6677,14 +6677,46 @@ const PT_CANALES = [
   { k: 'X', ico: '𝕏', max: 280, filas: 3 }, { k: 'Bluesky', ico: '🦋', max: 300, filas: 3 },
   { k: 'Telegram', ico: '✈', max: 0, filas: 6 }, { k: 'WhatsApp', ico: '💬', max: 0, filas: 5 }, { k: 'Facebook', ico: '📘', max: 0, filas: 5 }
 ];
-const PT_AUTO = ['incidente', 'codigo', 'tipo', 'ubicacion', 'gravedad', 'hashtags', 'fecha', 'hora'];
+const PT_AUTO = ['incidente', 'codigo', 'tipo', 'ubicacion', 'gravedad', 'hashtags', 'hashtags2', 'hashtags4', 'fecha', 'hora'];
 const PT_AYUDA = {
   organismo: 'Ej. Protección Civil de Euskadi', enlace_oficial: 'https://…', cuenta_oficial: 'Ej. @112Euskadi',
   afirmacion: 'Lo que circula, de forma literal y breve', dato_oficial: 'Lo que dice la fuente oficial', resumen_actividad: 'Una frase con lo que se ha hecho'
 };
-const PT_CAT_ICONO = { 'Activación': '📢', 'Cierre': '✅', 'Aviso de bulo': '⚠️', 'Desmentido': '❌', 'Autoprotección': '🛟', 'Otra': '📄' };
-const PT_CATS = ['Activación', 'Cierre', 'Aviso de bulo', 'Desmentido', 'Autoprotección', 'Otra'];
+const PT_CAT_ICONO = { 'Activación': '📢', 'Cierre': '✅', 'Aviso de desinformación': '⚠️', 'Desmentido': '❌', 'Autoprotección': '🛟', 'Otra': '📄' };
+const PT_CATS = ['Activación', 'Cierre', 'Aviso de desinformación', 'Desmentido', 'Autoprotección', 'Otra'];
 const PT_CATS_FUENTE = ['Desmentido', 'Autoprotección'];
+
+// Guía de estilo de VOST Spain (misma lista que bloquea el servidor al proponer o aprobar)
+const PT_VETADAS = /(?<![\p{L}])(fundamental(?:es)?|vital(?:es)?|crucial(?:es)?|esencial(?:es)?|determinante(?:s)?|es importante|es necesario|voluntari[oa]s?|bulos?|ciberhigiene|los muertos|caídos|catástrofes?|apocalipsis|devastación|horror|según fuentes|se dice que|según (?:las )?recomendaciones)(?![\p{L}])/giu;
+const PT_TUTEO = /(?<![\p{L}])(tú|tu|tus|tuyo|tuya|vuestro|vuestra|vuestros|vuestras|vosotros|vosotras)(?![\p{L}])/giu;
+const PT_IMPER = /(^|\n|[.!?:]\s)[^\p{L}\n]*(consulta|comprueba|sigue|bebe|evita|presta|llama|haz|ten|cruces|bajes|enciendas|salgas|refugíate|cierra|apaga|mantente|mantén|infórmate|acude|usa|espera|aléjate|pon|pide|avisa|busca|vigila|comparte|reenvía|entra)(?![\p{L}])/giu;
+function ptVoz(textos) {
+  const todo = Object.keys(textos).map(k => String(textos[k] || '')).join('\n');
+  const limpio = todo.replace(/https?:\/\/\S+/g, ' ').replace(/\{[^{}]*\}/g, ' ');
+  const uniq = a => [...new Set((a || []).map(x => String(x).toLowerCase().trim()))];
+  const bloqueos = [], avisos = [];
+  const vet = uniq(limpio.match(PT_VETADAS)); if (vet.length) bloqueos.push('Vocabulario que la guía no permite: «' + vet.join('», «') + '» (en lugar de «bulo», «desinformación»).');
+  const tut = uniq(limpio.match(PT_TUTEO)); if (tut.length) bloqueos.push('Tuteo: «' + tut.join('», «') + '». Redactar con infinitivos o impersonales.');
+  if (/(^|[^\d-])112(?![\d-])/.test(limpio)) bloqueos.push('El 1-1-2 se escribe siempre con guiones.');
+  if (/^\s*Fuente\s*:/mi.test(todo)) bloqueos.push('Sin línea «Fuente:» dentro de las piezas: la atribución va en el texto.');
+  const imp = uniq([...limpio.matchAll(PT_IMPER)].map(m => m[2])); if (imp.length) avisos.push('Posible imperativo de tuteo: «' + imp.join('», «') + '». Mejor infinitivo o impersonal («conviene…»).');
+  return { bloqueos, avisos };
+}
+function ptVozHTML(textos) {
+  const v = ptVoz(textos);
+  return (v.bloqueos.length ? `<div class="crit-box" style="margin-top:6px"><strong>La guía de estilo no permite:</strong><br>${v.bloqueos.map(esc).join('<br>')}<br><span style="font-size:12px">Se puede guardar como borrador, pero no proponerla ni aprobarla.</span></div>` : '') +
+    (v.avisos.length ? `<div class="warn-box" style="margin-top:6px"><span>${v.avisos.map(esc).join('<br>')}</span></div>` : '');
+}
+// X cuenta desde el primer hashtag y cada enlace pesa 23; objetivo 220-240, máximo 280. Bluesky ≤300. Telegram ≤1.024 visibles.
+function ptAvisoLong(canal, t) {
+  if (canal === 'X') {
+    const d = t.indexOf('#') >= 0 ? t.slice(t.indexOf('#')) : t; const n = d.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length;
+    if (n > 280) return 'X: ' + n + ' caracteres; el máximo es 280.';
+    if (n < 220 || n > 240) return 'X: ' + n + ' caracteres; la guía pide 220-240 desde el primer hashtag.';
+  } else if (canal === 'Bluesky') { if (t.length > 300) return 'Bluesky: ' + t.length + ' caracteres; el máximo es 300.'; }
+  else if (canal === 'Telegram') { const n = t.replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').length; if (n > 1024) return 'Telegram: ' + n + ' caracteres visibles; el máximo es 1.024.'; }
+  return '';
+}
 
 function ptPuedeAprobar() { return ['Administrador', 'Responsable'].indexOf(APP.rol) !== -1; }
 function ptCargarDatos(cb) { gas('getPlantillas', undefined, r => { PT.data = r.data || []; if (cb) cb(); }); }
@@ -6787,11 +6819,12 @@ function ptEditor(v, g) {
       <button class="btn btn-gh btn-sm" type="button" onclick="ptIA()">✨ Proponer textos</button> <span style="font-size:12px;color:var(--muted)">Rellena los campos de abajo. Revísalos siempre.</span>
       <div id="pt-ia-adv"></div>
     </details>
-    <div class="info-box" style="font-size:13px;margin:8px 0">Pon entre llaves lo que cambia en cada incidente, en minúsculas: <span class="mono">{organismo}</span>, <span class="mono">{enlace_oficial}</span>… ARGOS rellena solo <span class="mono">${PT_AUTO.map(a => '{' + a + '}').join(' ')}</span>; el resto lo pedirá al usarla.</div>
+    <div class="info-box" style="font-size:13px;margin:8px 0">Guía de estilo: sin tuteo, «desinformación» en lugar de «bulo», 1-1-2 con guiones, X de 220-240 caracteres con {hashtags2} arriba, WhatsApp con *negrita* y firma «— VOST Spain», Telegram con **negrita**. Pon entre llaves lo que cambia en cada incidente, en minúsculas: <span class="mono">{organismo}</span>, <span class="mono">{enlace_oficial}</span>… ARGOS rellena solo <span class="mono">${PT_AUTO.map(a => '{' + a + '}').join(' ')}</span>; el resto lo pedirá al usarla.</div>
     ${PT_CANALES.map(c => `<div class="fg full" style="margin-top:6px"><label>${c.ico} ${c.k} <span id="pt-n-${c.k}" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
       <textarea id="pt-t-${c.k}" rows="${c.filas}" oninput="ptContar()">${esc(txt(c))}</textarea></div>`).join('')}
     <button class="btn btn-gh btn-sm" type="button" style="margin-top:6px" onclick="ptIgualar()">Copiar a los canales vacíos (X→Bluesky, Telegram→WhatsApp y Facebook)</button>
     <div id="pt-huecos" style="margin:8px 0;font-size:13px"></div>
+    <div id="pt-voz"></div>
     <div class="fg full"><label>Fuente oficial <span id="pt-fte-req" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
       <input id="pt-fte" type="text" value="${esc(v ? v.Fuente_Oficial : '')}" placeholder="Organismo y documento en que se apoya el texto"></div>
     <div class="fg full"><label>Notas de uso</label><textarea id="pt-notas" rows="2" placeholder="Cuándo usarla y cuándo no.">${esc(v ? v.Notas_Uso : '')}</textarea></div>
@@ -6811,6 +6844,7 @@ function ptContar() {
   const box = document.getElementById('pt-huecos'); if (!box) return;
   box.innerHTML = (h.ok.length ? 'Huecos: ' + h.ok.map(n => PT_AUTO.indexOf(n) !== -1 ? `<span class="bx bx-g" title="Se rellena solo">${n}</span>` : `<span class="bx bx-a" title="Se pedirá al usarla">${n}</span>`).join(' ') : 'Sin huecos: el texto se publicará tal cual.') +
     (h.mal.length ? `<div class="warn-box" style="margin-top:6px"><span>Hueco mal escrito: ${h.mal.map(esc).join(' ')}. Usa minúsculas, números o guion bajo.</span></div>` : '');
+  const vz = document.getElementById('pt-voz'); if (vz) vz.innerHTML = ptVozHTML(t);
   const cat = document.getElementById('pt-cat'), rq = document.getElementById('pt-fte-req');
   if (cat && rq) rq.textContent = PT_CATS_FUENTE.indexOf(cat.value) !== -1 ? '· obligatoria en esta categoría' : '· opcional';
 }
@@ -6864,6 +6898,7 @@ function ptRevisar(id, ver) {
     <div style="font-size:13px;color:var(--muted);margin:4px 0">Propuesta por ${esc(v.Propuesto_Por || v.Creado_Por || '—')} el ${esc(v.Fecha_Propuesta || '—')}${ant ? ' · sustituirá a la v' + esc(ant.Version) : ''}</div>
     ${v.Fuente_Oficial ? `<div class="info-box" style="margin:6px 0"><strong>Fuente oficial:</strong> ${esc(v.Fuente_Oficial)}</div>` : '<div class="info-box" style="margin:6px 0">Sin fuente oficial indicada.</div>'}
     ${v.Notas_Uso ? `<div style="font-size:13px;margin:4px 0"><strong>Uso:</strong> ${esc(v.Notas_Uso)}</div>` : ''}
+    ${ptVozHTML(Object.fromEntries(PT_CANALES.map(c => [c.k, v['Texto_' + c.k] || ''])))}
     ${ptTextosHTML(v)}
     <div class="fx g8" style="margin-top:12px"><button class="btn btn-gh btn-sm" onclick="ptDevolver('${id}',${ver})">↩ Devolver con comentario</button></div>`,
     '✅ Aprobar', 'btn-p', () => {
@@ -6934,7 +6969,7 @@ function ptPrevia() {
   const html = PT_CANALES.filter(c => PT.uso.textos[c.k]).map(c => {
     const t = PT.uso.textos[c.k].replace(/\{([a-z][a-z0-9_]{0,40})\}/g, (m, n) => vals[n] ? vals[n] : m);
     const falta = /\{[a-z][a-z0-9_]*\}/.test(t) && !/^\{hashtags\}$/.test(t);
-    if (c.max && !falta && t.length > c.max) av.push(c.k + ': ' + t.length + ' caracteres (límite ' + c.max + ').');
+    if (!falta) { const a = ptAvisoLong(c.k, t.replace(/\{(hashtags2?|hashtags4)\}/g, '')); if (a) av.push(a); }
     return `<div style="margin-top:8px"><div style="font-size:12px;font-weight:700;color:var(--muted)">${c.ico} ${c.k} <span style="font-weight:400">· ${t.length} caracteres</span></div>
       <pre style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:2px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px">${esc(t).replace(/\{([a-z][a-z0-9_]*)\}/g, '<mark>{$1}</mark>')}</pre></div>`;
   }).join('');
