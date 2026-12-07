@@ -268,8 +268,12 @@ body.gas-lento #gas-pill{display:flex}
 .alert-card.energia-ok{border-left:3px solid var(--green);background:#f0fdf4}
 .alert-card.boya{border-left:3px solid #0369a1;background:#f0f9ff;padding:6px 12px}
 .alert-card.boya.amarillo{border-left-color:#ca8a04;background:#fefce8}
+.alert-card.alud{border-left:3px solid #16a34a;background:#f0fdf4}
+.alert-card.alud.g2{border-left-color:#ca8a04;background:#fefce8}
+.alert-card.alud.g3{border-left-color:var(--alert);background:var(--alert-bg)}
+.alert-card.alud.g4,.alert-card.alud.g5{border-left-color:var(--red);background:var(--red-bg)}
 .alert-card.boya.nodato{border-left-color:var(--muted);background:#F9FAFB;opacity:.75}
-@media(prefers-color-scheme:dark){.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}.alert-card.cems{background:#06241f}.alert-card.sanidad,.alert-card.energia-ok{background:#0a2414}.alert-card.boya{background:#082030}.alert-card.boya.amarillo{background:#2a2306}.alert-card.boya.nodato{background:#1a1a1a}}
+@media(prefers-color-scheme:dark){.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}.alert-card.cems{background:#06241f}.alert-card.sanidad,.alert-card.energia-ok{background:#0a2414}.alert-card.boya{background:#082030}.alert-card.boya.amarillo{background:#2a2306}.alert-card.boya.nodato{background:#1a1a1a}.alert-card.alud{background:#0a2414}.alert-card.alud.g2{background:#2a2306}}
 /* ── ALERT TABS ── */
 .at-tabs{display:flex;gap:3px;margin-bottom:10px;flex-wrap:wrap}
 .at-tab{padding:4px 9px;border-radius:5px;border:1px solid var(--border);background:none;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);font-family:var(--sans);transition:all .12s;display:flex;align-items:center;gap:4px}
@@ -763,7 +767,7 @@ body.gas-lento #gas-pill{display:flex}
             <button class="btn btn-gh" style="padding:2px 8px;font-size:13px" onclick="cargarAlertasExternas()" title="Actualizar">↻</button>
           </div>
         </div>
-        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica y boyas...</div></div>
+        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas y aludes...</div></div>
       </div>
     </div>
 
@@ -2293,9 +2297,11 @@ function _tabsAlertas(res) {
   const nE = en && (en.estado === 'critico' || en.estado === 'atencion') ? 1 : 0;
   const boyas = res.boyas || [];
   const nB = boyas.filter(b => b.nivel >= 1).length;
+  const aludes = res.aludes || [];
+  const nAl = aludes.filter(a => a.grado >= 3).length;
   const badge = (n, cls) => n ? `<span class="at-n ${cls}">${n}</span>` : '';
   // Pestaña inicial: la primera con datos, si no AEMET
-  const first = nA ? 'at' : nE ? 'et' : nB ? 'bt' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : nCe ? 'cet' : nS ? 'st' : 'at';
+  const first = nA ? 'at' : nE ? 'et' : nB ? 'bt' : nAl ? 'alt' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : nCe ? 'cet' : nS ? 'st' : 'at';
   // Contenido AEMET
   const pA = nA
     ? res.aemet.map(a => {
@@ -2345,9 +2351,16 @@ function _tabsAlertas(res) {
     ? boyas.map(b => {
         if (b.estado !== 'ok') return `<div class="alert-card boya nodato"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span></div><div style="font-size:13px;color:var(--muted)">Sin datos recientes${b.hora?' (última lectura '+esc(b.hora)+')':''}</div></div>`;
         const cls = b.nivel >= 3 ? 'rojo' : b.nivel === 2 ? 'naranja' : b.nivel === 1 ? 'amarillo' : '';
-        return `<div class="alert-card boya ${cls}"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span>${b.nivel?` <span style="font-size:12px;font-weight:600">· oleaje ${esc(b.nivelTxt)}</span>`:''}</div><div style="font-size:13px;color:var(--muted)">Hm0 <span class="mono">${fnum(b.hm0)} m</span>${b.tp!=null?' · T<sub>p</sub> <span class="mono">'+fnum(b.tp)+' s</span>':''}${b.vientoKmh!=null?' · viento <span class="mono">'+b.vientoKmh+' km/h</span>':''}${b.agua!=null?' · agua <span class="mono">'+fnum(b.agua)+' ºC</span>':''} · <span class="mono">${esc(b.hora)}</span></div></div>`;
-      }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios. Los niveles de oleaje son umbrales orientativos de ARGOS.</div>'
+        return `<div class="alert-card boya ${cls}"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span>${b.nivel?` <span style="font-size:12px;font-weight:600">· ${b.causa==='viento'?'viento':'oleaje'} ${esc(b.nivelTxt)}</span>`:''}</div><div style="font-size:13px;color:var(--muted)">Hm0 <span class="mono">${fnum(b.hm0)} m</span>${b.tp!=null?' · T<sub>p</sub> <span class="mono">'+fnum(b.tp)+' s</span>':''}${b.vientoKmh!=null?' · viento <span class="mono">'+b.vientoKmh+' km/h</span>':''}${b.agua!=null?' · agua <span class="mono">'+fnum(b.agua)+' ºC</span>':''} · <span class="mono">${esc(b.hora)}</span></div></div>`;
+      }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios. Niveles según los umbrales de avisos costeros de AEMET (oleaje y viento) aplicados a la medición real; AEMET emite sus avisos por previsión y zona.</div>'
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar PORTUS</div>';
+  // Contenido boletines de aludes (AEMET)
+  const pAl = aludes.length
+    ? aludes.map(a => {
+        const zonas = (a.zonas || []).length > 1 ? `<div style="font-size:13px;color:var(--muted)">${a.zonas.map(z => esc(z.zona) + ' <span class="mono">' + z.grado + '</span>').join(' · ')}</div>` : '';
+        return `<div class="alert-card alud g${a.grado}"><div style="font-weight:600;font-size:14px">${esc(a.nombre)} · peligro <span class="mono">${a.grado}</span> (${esc(a.etiqueta)})</div>${a.resumen?`<div style="font-size:13px">${esc(a.resumen)}</div>`:''}${zonas}<div style="font-size:13px;color:var(--muted)">${(a.problemas||[]).length?esc(a.problemas.join(', '))+' · ':''}${a.cotas?esc(a.cotas)+' · ':''}${a.tendencia?'tendencia: '+esc(a.tendencia)+' · ':''}publicado <span class="mono">${esc(a.publicado)}</span>${urlSegura(a.url)?` · <a href="${urlSegura(a.url)}" target="_blank" rel="noopener" style="color:#15803d">Boletín original (PDF)</a>`:''}</div></div>`;
+      }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Escala europea de peligro de aludes (1 débil a 5 muy fuerte). Lectura automática del boletín de AEMET: el PDF original es la referencia. Pirineos a diario en temporada; Guadarrama, Picos de Europa y Cordel/Peña Labra, semanal.</div>'
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin boletines de peligro de aludes vigentes (la temporada va de diciembre a principios de mayo)</div>';
   return `
     <div class="at-tabs">
       <button class="at-tab${first==='at'?' active':''}" onclick="swAt(this,'at-a')">⚡ AEMET${badge(nA,'alerta')}</button>
@@ -2359,6 +2372,7 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='st'?' active':''}" onclick="swAt(this,'at-s')">🏥 Sanidad${badge(nS,'azul')}</button>
       <button class="at-tab${first==='et'?' active':''}" onclick="swAt(this,'at-e')">🔌 Red eléctrica${badge(nE,'alerta')}</button>
       <button class="at-tab${first==='bt'?' active':''}" onclick="swAt(this,'at-b')">🌊 Boyas${badge(nB,'alerta')}</button>
+      <button class="at-tab${first==='alt'?' active':''}" onclick="swAt(this,'at-al')">🏔 Aludes${badge(nAl,'alerta')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
@@ -2368,7 +2382,8 @@ function _tabsAlertas(res) {
     <div id="at-ce" class="at-pane${first==='cet'?' active':''}">${pCe}</div>
     <div id="at-s" class="at-pane${first==='st'?' active':''}">${pS}</div>
     <div id="at-e" class="at-pane${first==='et'?' active':''}">${pE}</div>
-    <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>`;
+    <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>
+    <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2398,6 +2413,8 @@ function renderAlertas(data) {
     const bo = data.boyas || [];
     const nB = bo.filter(b => b.nivel >= 1).length;
     const bMax = bo.reduce((m, b) => Math.max(m, b.nivel || 0), 0);
+    const al = data.aludes || [];
+    const alMax = al.reduce((m, a) => Math.max(m, a.grado || 0), 0);
     ds.innerHTML =
       `<button class="ds-chip${nA?' warn':' ok'}" onclick="swAt(document.querySelector('#ext-alerts .at-tab'),'at-a')">⚡ ${nA?nA+' aviso'+(nA>1?'s':''):'Sin alertas'}</button>` +
       `<button class="ds-chip${nC?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[1],'at-c')">☢ ${nC?nC+' suceso'+(nC>1?'s':''):'CSN OK'}</button>` +
@@ -2407,14 +2424,15 @@ function renderAlertas(data) {
       `<button class="ds-chip${nCe?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[5],'at-ce')">🛰 ${nCe?nCe+' activación'+(nCe>1?'es':''):'Copernicus sin activaciones'}</button>` +
       `<button class="ds-chip${nS?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[6],'at-s')">🏥 ${nS?nS+' de Sanidad':'Sanidad sin novedades'}</button>` +
       `<button class="ds-chip${enAlerta?' warn':(en&&en.estado==='ok'?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[7],'at-e')">🔌 ${enAlerta?(en.estado==='critico'?'Demanda: caída brusca':'Demanda anómala'):(en&&en.estado==='ok'?'Red eléctrica OK':'Red eléctrica s/d')}</button>` +
-      `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' con oleaje '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>`;
+      `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' en nivel '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>` +
+      `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>`;
   }
 }
 
 function cargarAlertasExternas() {
   const c  = document.getElementById('ext-alerts');
   const ts = document.getElementById('ext-alerts-ts');
-  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica y boyas...</div>';
+  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas y aludes...</div>';
   gas('getAlertasExternas', { forzar: true }, res => {
     c.innerHTML = _tabsAlertas(res);
     if (ts) { const now = new Date(); ts.textContent = `Última actualización manual: ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`; }
