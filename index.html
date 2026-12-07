@@ -263,7 +263,10 @@ body.gas-lento #gas-pill{display:flex}
 .alert-card.csn{border-left:3px solid var(--muted);background:#F9FAFB}
 .alert-card.ign{border-left:3px solid #7c3aed;background:#faf5ff}
 .alert-card.procivil{border-left:3px solid #0369a1;background:#f0f9ff}
-@media(prefers-color-scheme:dark){.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}}
+.alert-card.cems{border-left:3px solid #0f766e;background:#f0fdfa}
+.alert-card.sanidad{border-left:3px solid #15803d;background:#f0fdf4}
+.alert-card.energia-ok{border-left:3px solid var(--green);background:#f0fdf4}
+@media(prefers-color-scheme:dark){.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}.alert-card.cems{background:#06241f}.alert-card.sanidad,.alert-card.energia-ok{background:#0a2414}}
 /* ── ALERT TABS ── */
 .at-tabs{display:flex;gap:3px;margin-bottom:10px;flex-wrap:wrap}
 .at-tab{padding:4px 9px;border-radius:5px;border:1px solid var(--border);background:none;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);font-family:var(--sans);transition:all .12s;display:flex;align-items:center;gap:4px}
@@ -757,7 +760,7 @@ body.gas-lento #gas-pill{display:flex}
             <button class="btn btn-gh" style="padding:2px 8px;font-size:13px" onclick="cargarAlertasExternas()" title="Actualizar">↻</button>
           </div>
         </div>
-        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil y GDACS...</div></div>
+        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad y Red Eléctrica...</div></div>
       </div>
     </div>
 
@@ -2281,9 +2284,13 @@ function _tabsAlertas(res) {
   const nI = res.ign?.length || 0;
   const nP = res.procivil?.length || 0;
   const nG = res.gdacs?.length || 0;
+  const nCe = res.copernicus?.length || 0;
+  const nS = res.sanidad?.length || 0;
+  const en = res.energia || null;
+  const nE = en && (en.estado === 'critico' || en.estado === 'atencion') ? 1 : 0;
   const badge = (n, cls) => n ? `<span class="at-n ${cls}">${n}</span>` : '';
   // Pestaña inicial: la primera con datos, si no AEMET
-  const first = nA ? 'at' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : 'at';
+  const first = nA ? 'at' : nE ? 'et' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : nCe ? 'cet' : nS ? 'st' : 'at';
   // Contenido AEMET
   const pA = nA
     ? res.aemet.map(a => {
@@ -2308,6 +2315,25 @@ function _tabsAlertas(res) {
   const pG = nG
     ? res.gdacs.map(g => `<div class="alert-card rojo"><div style="font-weight:600;font-size:14px">${esc(g.tipoTxt)} — ${esc(tc(g.titulo,80))}</div><div style="font-size:13px;color:var(--muted)">${g.pais?'📍 '+esc(tc(g.pais,60))+' · ':''}${esc(String(g.fecha||'').slice(0,10))}${g.severidad?' · '+esc(tc(g.severidad,90)):''}${urlSegura(g.url)?` · <a href="${urlSegura(g.url)}" target="_blank" rel="noopener" style="color:#b91c1c">Ver en GDACS</a>`:''}</div></div>`).join('')
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin alertas rojas de GDACS en los últimos 3 días</div>';
+  // Contenido Copernicus EMS
+  const pCe = nCe
+    ? res.copernicus.map(a => `<div class="alert-card cems"><div style="font-weight:600;font-size:14px">${esc(a.tipoTxt)} — ${esc(tc(a.titulo,80))}</div><div style="font-size:13px;color:var(--muted)">📍 ${esc(tc(a.paises,60))}${a.espana?'':' (país vecino)'} · <span class="mono">${esc(a.fecha)}</span> · ${a.cerrada?'cerrada':'activa'}${a.nProductos?' · '+a.nProductos+' producto'+(a.nProductos>1?'s':''):''}${urlSegura(a.url)?` · <a href="${urlSegura(a.url)}" target="_blank" rel="noopener" style="color:#0f766e">Ver mapas</a>`:''}</div></div>`).join('')
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin activaciones de Copernicus EMS en España ni países vecinos en los últimos 14 días</div>';
+  // Contenido Sanidad
+  const pS = nS
+    ? res.sanidad.map(a => `<div class="alert-card sanidad"><div style="font-weight:600;font-size:14px">${esc(tc(a.titulo,110))}</div><div style="font-size:13px;color:var(--muted)">${esc(a.origen)} · <span class="mono">${esc(a.fecha)}</span>${urlSegura(a.url)?` · <a href="${urlSegura(a.url)}" target="_blank" rel="noopener" style="color:#15803d">Abrir documento</a>`:''}</div></div>`).join('')
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin alertas ni informes nuevos del Ministerio de Sanidad en el último mes</div>';
+  // Contenido Red Eléctrica
+  let pE;
+  if (!en) {
+    pE = '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar Red Eléctrica</div>';
+  } else if (en.estado === 'sin_datos') {
+    pE = `<div class="alert-card csn"><div style="font-weight:600;font-size:14px">Sin lecturas recientes de Red Eléctrica</div><div style="font-size:13px;color:var(--muted)">${esc(en.texto||'')}</div></div>`;
+  } else {
+    const cls = en.estado === 'critico' ? 'rojo' : en.estado === 'atencion' ? 'naranja' : 'energia-ok';
+    const tit = en.estado === 'critico' ? 'Caída brusca de la demanda eléctrica' : en.estado === 'atencion' ? 'Variación anómala de la demanda eléctrica' : 'Demanda eléctrica con evolución normal';
+    pE = `<div class="alert-card ${cls}"><div style="font-weight:600;font-size:14px">${esc(tit)}</div><div style="font-size:13px;color:var(--muted)"><span class="mono">${esc(String(en.demanda_mw).replace(/\B(?=(\d{3})+(?!\d))/g,'.'))} MW</span> a las <span class="mono">${esc(en.hora)}</span>${en.texto?' · '+esc(en.texto):''}</div>${en.estado!=='ok'?'<div style="font-size:13px;margin-top:4px">Puede deberse a un apagón o a una pérdida de suministro. Conviene contrastarlo con el 112 y con Red Eléctrica antes de darlo por confirmado.</div>':''}</div>`;
+  }
   return `
     <div class="at-tabs">
       <button class="at-tab${first==='at'?' active':''}" onclick="swAt(this,'at-a')">⚡ AEMET${badge(nA,'alerta')}</button>
@@ -2315,12 +2341,18 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='it'?' active':''}" onclick="swAt(this,'at-i')">🔴 Sismología${badge(nI,'morado')}</button>
       <button class="at-tab${first==='pt'?' active':''}" onclick="swAt(this,'at-p')">🛡 PC${badge(nP,'azul')}</button>
       <button class="at-tab${first==='gt'?' active':''}" onclick="swAt(this,'at-g')">🌍 GDACS${badge(nG,'alerta')}</button>
+      <button class="at-tab${first==='cet'?' active':''}" onclick="swAt(this,'at-ce')">🛰 Copernicus${badge(nCe,'azul')}</button>
+      <button class="at-tab${first==='st'?' active':''}" onclick="swAt(this,'at-s')">🏥 Sanidad${badge(nS,'azul')}</button>
+      <button class="at-tab${first==='et'?' active':''}" onclick="swAt(this,'at-e')">🔌 Red eléctrica${badge(nE,'alerta')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
     <div id="at-i" class="at-pane${first==='it'?' active':''}">${pI}</div>
     <div id="at-p" class="at-pane${first==='pt'?' active':''}">${pP}</div>
-    <div id="at-g" class="at-pane${first==='gt'?' active':''}">${pG}</div>`;
+    <div id="at-g" class="at-pane${first==='gt'?' active':''}">${pG}</div>
+    <div id="at-ce" class="at-pane${first==='cet'?' active':''}">${pCe}</div>
+    <div id="at-s" class="at-pane${first==='st'?' active':''}">${pS}</div>
+    <div id="at-e" class="at-pane${first==='et'?' active':''}">${pE}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2343,19 +2375,26 @@ function renderAlertas(data) {
     const nI = data.ign?.length || 0;
     const nP = data.procivil?.length || 0;
     const nG = data.gdacs?.length || 0;
+    const nCe = data.copernicus?.length || 0;
+    const nS = data.sanidad?.length || 0;
+    const en = data.energia || null;
+    const enAlerta = en && (en.estado === 'critico' || en.estado === 'atencion');
     ds.innerHTML =
       `<button class="ds-chip${nA?' warn':' ok'}" onclick="swAt(document.querySelector('#ext-alerts .at-tab'),'at-a')">⚡ ${nA?nA+' aviso'+(nA>1?'s':''):'Sin alertas'}</button>` +
       `<button class="ds-chip${nC?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[1],'at-c')">☢ ${nC?nC+' suceso'+(nC>1?'s':''):'CSN OK'}</button>` +
       `<button class="ds-chip${nI?' info-c':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[2],'at-i')">🔴 ${nI?nI+' sismo'+(nI>1?'s':''):'Sin sismos'}</button>` +
       `<button class="ds-chip${nP?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[3],'at-p')">🛡 ${nP?nP+' noticia'+(nP>1?'s':''):'PC sin novedades'}</button>` +
-      `<button class="ds-chip${nG?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[4],'at-g')">🌍 ${nG?nG+' GDACS rojo'+(nG>1?'s':''):'GDACS sin rojos'}</button>`;
+      `<button class="ds-chip${nG?' warn':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[4],'at-g')">🌍 ${nG?nG+' GDACS rojo'+(nG>1?'s':''):'GDACS sin rojos'}</button>` +
+      `<button class="ds-chip${nCe?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[5],'at-ce')">🛰 ${nCe?nCe+' activación'+(nCe>1?'es':''):'Copernicus sin activaciones'}</button>` +
+      `<button class="ds-chip${nS?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[6],'at-s')">🏥 ${nS?nS+' de Sanidad':'Sanidad sin novedades'}</button>` +
+      `<button class="ds-chip${enAlerta?' warn':(en&&en.estado==='ok'?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[7],'at-e')">🔌 ${enAlerta?(en.estado==='critico'?'Demanda: caída brusca':'Demanda anómala'):(en&&en.estado==='ok'?'Red eléctrica OK':'Red eléctrica s/d')}</button>`;
   }
 }
 
 function cargarAlertasExternas() {
   const c  = document.getElementById('ext-alerts');
   const ts = document.getElementById('ext-alerts-ts');
-  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil y GDACS...</div>';
+  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad y Red Eléctrica...</div>';
   gas('getAlertasExternas', { forzar: true }, res => {
     c.innerHTML = _tabsAlertas(res);
     if (ts) { const now = new Date(); ts.textContent = `Última actualización manual: ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`; }
