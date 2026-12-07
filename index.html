@@ -620,6 +620,10 @@ body.gas-lento #gas-pill{display:flex}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
       <span class="lbl">Hipótesis</span>
     </button>
+    <button class="nb" data-v="vacios" onclick="irA('vacios')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span class="lbl">Vacíos</span>
+    </button>
     <div class="sb-sec">Aprendizaje</div>
     <button class="nb" data-v="lecciones" onclick="irA('lecciones')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
@@ -1253,6 +1257,24 @@ body.gas-lento #gas-pill{display:flex}
   </section>
 
   <!-- ═══ SITREP DE INTELIGENCIA ═══ -->
+  <section class="view" id="view-vacios">
+    <div class="sh"><div class="sh-title">Vacíos de información</div></div>
+    <div id="vc-banner" class="info-box">Selecciona un incidente para ver sus vacíos de información.</div>
+    <div id="vc-panel" style="display:none">
+      <div class="card" style="margin-bottom:16px">
+        <div class="fx ai g12 fw">
+          <div style="flex:1;min-width:260px">
+            <div style="font-family:var(--serif);font-size:17px;font-weight:600;color:var(--primary)">Qué pregunta o difunde la gente y aún no hemos respondido</div>
+            <div style="font-size:14.5px;color:var(--muted);margin-top:3px">Se apoya en lo que se dice en X, consultado con Grok. Cada punto debe llevar entre 5 y 10 enlaces a publicaciones reales; sin ellos no se puede usar. ARGOS comprueba los enlaces, pero <strong>una persona tiene que abrirlos</strong> antes de responder.</div>
+          </div>
+          <button class="btn btn-gh" onclick="vcConsulta()">1 · Preparar consulta para Grok</button>
+          <button class="btn btn-s" onclick="vcPegar()">2 · Pegar respuesta de Grok</button>
+        </div>
+      </div>
+      <div id="vc-lista"></div>
+    </div>
+  </section>
+
   <section class="view" id="view-sitrep">
     <div class="sh"><div class="sh-title">SITREP de inteligencia</div></div>
     <div id="sr-banner" class="info-box">Selecciona un incidente para gestionar sus SITREP.</div>
@@ -1816,7 +1838,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', vacios:'Vacíos de información', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -1826,7 +1848,7 @@ function irA(v) {
   document.getElementById('view-' + v)?.classList.add('active');
   document.querySelector(`[data-v="${v}"]`)?.classList.add('active');
   document.getElementById('tb-title').textContent = TITULOS[v] || v;
-  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep'];
+  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep','vacios'];
   if (needsInc.includes(v)) {
     if (!APP.incActivo) mostrarSelectorInc(v);
     else cargarModulo(v);
@@ -1849,6 +1871,7 @@ function cargarModulo(v) {
   if (v === 'lecciones')       cargarLecciones();
   if (v === 'mapa')            cargarMapaInc();
   if (v === 'sitrep')          cargarSitreps();
+  if (v === 'vacios')          cargarVacios();
   if (v === 'plantillas')      cargarPlantillas();
 }
 
@@ -1917,7 +1940,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, detectarZonasSensibles: 120000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000, traducirActualizacion: 240000, traducirTarjeta: 240000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, detectarZonasSensibles: 120000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000, traducirActualizacion: 240000, traducirTarjeta: 240000, analizarVaciosGrok: 240000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -2066,6 +2089,102 @@ function hipValorar(idHip, num) {
     gas('valorarHipotesis', { id_hipotesis: idHip, numero: num, resultado: r.value, nota: document.getElementById('hv-nota').value, operador: APP.operador }, () => {
       cerrarModales(); toast('Valoración guardada', 'ok'); cargarHipotesis();
     });
+  });
+}
+
+
+// ═══ VACÍOS DE INFORMACIÓN ═══════════════════════════════════
+const VC = { lista: [], min: 5, max: 10, ver: false };
+const VC_COL = { 'Crítico': 'bx-r', 'Alto': 'bx-a', 'Medio': 'bx-m', 'Bajo': 'bx-g', 'Cubierto': 'bx-g' };
+
+function cargarVacios() {
+  const ban = document.getElementById('vc-banner'), pan = document.getElementById('vc-panel');
+  if (!APP.incActivo) { ban.style.display = 'block'; pan.style.display = 'none'; return; }
+  ban.style.display = 'none'; pan.style.display = 'block';
+  gas('getVacios', APP.incActivo.id, r => { VC.lista = r.data || []; VC.min = r.min || 5; VC.max = r.max || 10; vcRender(); });
+}
+
+function vcFecha(ms) { const d = new Date(ms); return d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+
+function vcRender() {
+  const orden = { 'Crítico': 0, 'Alto': 1, 'Medio': 2, 'Bajo': 3, 'Cubierto': 4 };
+  const todos = VC.lista.filter(v => v.estado !== 'Descartado');
+  const act = todos.filter(v => v.prioridad !== 'Cubierto').sort((a, b) => (orden[a.prioridad] - orden[b.prioridad]) || (b.puntos - a.puntos));
+  const cub = todos.filter(v => v.prioridad === 'Cubierto');
+  const el = document.getElementById('vc-lista');
+  if (!todos.length) { el.innerHTML = '<div class="empty"><div class="ei">🕳️</div><div class="em">Todavía no hay análisis cargados. Prepara la consulta para Grok, pégala allí y trae aquí su respuesta.</div></div>'; return; }
+  const resumen = ['Crítico', 'Alto', 'Medio', 'Bajo'].map(n => `${act.filter(v => v.prioridad === n).length} ${n.toLowerCase()}${n === 'Crítico' || n === 'Alto' ? 's' : 's'}`).join(' · ');
+  el.innerHTML = `<div style="font-size:14px;color:var(--mid);margin-bottom:10px">${act.length} vacío(s) abiertos: ${resumen} · ${cub.length} ya cubierto(s)</div>` +
+    (act.map(vcCard).join('') || '<div class="info-box">No hay vacíos abiertos: todo lo detectado tiene respuesta publicada.</div>') +
+    (cub.length ? `<details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Ya cubiertos (${cub.length})</summary>${cub.map(vcCard).join('')}</details>` : '');
+}
+
+function vcCard(v) {
+  const n = v.enlaces.length, ok = v.respaldo;
+  const enl = v.enlaces.slice().sort((a, b) => a.fecha - b.fecha).map(e => `<li style="margin:2px 0"><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.url.replace('https://', ''))}</a> <span style="color:var(--muted);font-size:12px">· ${vcFecha(e.fecha)}</span>${e.aviso ? ` <span class="bx bx-a">${esc(e.aviso)}</span>` : ''}</li>`).join('');
+  const ic = { Pregunta: '❓', Rumor: '🗣️', 'Crítica': '📣', Solicitud: '🆘' }[v.tipo] || '•';
+  const puedeResp = ok && v.comprobado_por && !v.id_actualizacion;
+  return `<div class="card" style="margin-bottom:12px;${ok ? '' : 'border-left:4px solid var(--red)'}">
+    <div class="fx ai g8 fw" style="margin-bottom:6px">
+      <span class="bx ${VC_COL[v.prioridad] || 'bx-m'}" title="${esc(v.prioridad_motivo)}">${esc(v.prioridad)}</span>
+      <span class="bx bx-m">${ic} ${esc(v.tipo)}</span>
+      <span class="bx ${v.cobertura === 'Sin respuesta' ? 'bx-r' : v.cobertura === 'Parcial' ? 'bx-a' : 'bx-g'}">${esc(v.cobertura)}</span>
+      <span style="font-size:13px;color:var(--muted)">Actividad ${esc(v.intensidad.toLowerCase())}${v.menciones ? ' · unas ' + v.menciones + ' publicaciones (cifra aproximada de Grok)' : ''} · visto ${esc(v.primera)}${v.cargas > 1 ? ' · en ' + v.cargas + ' análisis' : ''}</span>
+    </div>
+    <div style="font-size:16px;font-weight:600;margin-bottom:4px">«${esc(v.texto)}»</div>
+    <div style="font-size:13.5px;color:var(--mid)">Por qué esta prioridad: ${esc(v.prioridad_motivo)}.${v.cobertura_motivo ? ' · Cobertura: ' + esc(v.cobertura_motivo) : ''}</div>
+    ${v.cuentas ? `<div style="font-size:13.5px;color:var(--mid);margin-top:2px">Cuentas con más alcance: ${esc(v.cuentas)}</div>` : ''}
+    ${ok ? '' : `<div class="warn-box" style="margin-top:8px"><strong>Sin respaldo suficiente:</strong> solo ${n} enlace(s) válido(s); hacen falta ${VC.min}. No se puede usar como dato ni preparar respuesta. Vuelve a preguntar a Grok por este punto y pega su respuesta: los enlaces se sumarán.</div>`}
+    <details style="margin-top:8px"${ok ? '' : ' open'}><summary style="cursor:pointer;font-size:14px;font-weight:600">🔗 Enlaces de respaldo (${n} de ${VC.min}–${VC.max})</summary><ul style="margin:6px 0 0 18px;padding:0;font-size:13.5px">${enl || '<li>Ninguno válido</li>'}</ul></details>
+    <div class="fx g8 fw" style="margin-top:10px">
+      ${ok && !v.comprobado_por ? `<button class="btn btn-gh btn-sm" onclick="vcComprobar('${esc(v.id)}')">✅ He abierto los enlaces y respaldan el punto</button>` : ''}
+      ${v.comprobado_por ? `<span style="font-size:13px;color:var(--green)">✅ Enlaces comprobados por ${esc(v.comprobado_por)} · ${esc(v.comprobado_fecha)}</span>` : ''}
+      ${puedeResp ? `<button class="btn btn-s btn-sm" onclick="vcResponder('${esc(v.id)}')">✍️ Preparar respuesta en Comunicación pública</button>` : ''}
+      ${v.id_actualizacion ? `<span class="bx ${v.respuesta === 'Publicada' ? 'bx-g' : 'bx-a'}">Respuesta ${esc(v.respuesta.toLowerCase())}</span> <button class="btn btn-gh btn-sm" onclick="irA('actualizaciones')">Ir a Comunicación pública</button>` : ''}
+      ${v.estado !== 'Descartado' && !v.id_actualizacion ? `<button class="btn btn-gh btn-sm" onclick="vcDescartar('${esc(v.id)}')">🗑 Descartar</button>` : ''}
+    </div></div>`;
+}
+
+function vcConsulta() {
+  gas('prepararConsultaGrok', { id_incidente: APP.incActivo.id }, r => {
+    abrirModal('Consulta para Grok', `
+      <div class="info-box" style="margin-bottom:10px">Copia este texto, pégalo en Grok (grok.com o dentro de X) y, cuando responda, vuelve aquí con «2 · Pegar respuesta de Grok». Revisa la consulta antes de enviarla: puedes cambiar hashtags o la franja horaria.</div>
+      <textarea id="vc-prompt" rows="18" style="width:100%;font-size:13.5px" readonly>${esc(r.prompt)}</textarea>`, 'Copiar consulta', 'btn-p', () => {
+      const t = document.getElementById('vc-prompt').value;
+      navigator.clipboard.writeText(t).then(() => { toast('Consulta copiada. Pégala en Grok.', 'ok'); cerrarModales(); }, () => { document.getElementById('vc-prompt').select(); toast('Selecciona y copia con Ctrl+C', 'err'); });
+    });
+    const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(820px,96vw)';
+  });
+}
+
+function vcPegar() {
+  abrirModal('Pegar la respuesta de Grok', `
+    <div class="info-box" style="margin-bottom:10px">Pega la respuesta completa, con todos los enlaces. ARGOS descarta los enlaces que no sean publicaciones de X o que no aparezcan en el texto, y los puntos con menos de ${VC.min} enlaces válidos quedan marcados como «sin respaldo suficiente». Se registrará que lo has cargado tú (${esc(APP.operador || 'usuario sin identificar')}).</div>
+    <textarea id="vc-texto" rows="16" style="width:100%;font-size:13.5px" placeholder="Pega aquí la respuesta de Grok…"></textarea>`, 'Analizar', 'btn-p', () => {
+    const t = document.getElementById('vc-texto').value;
+    if (t.trim().length < 80) { toast('Pega la respuesta completa de Grok', 'err'); return; }
+    cerrarModales();
+    gas('analizarVaciosGrok', { id_incidente: APP.incActivo.id, texto: t, operador: APP.operador }, r => {
+      toast(`Análisis cargado: ${r.nuevos} nuevo(s), ${r.fusionados} actualizado(s). ${r.con_respaldo} con respaldo suficiente, ${r.sin_respaldo} sin él${r.descartados ? ', ' + r.descartados + ' enlace(s) descartado(s)' : ''}.`, r.sin_respaldo ? 'info' : 'ok');
+      cargarVacios();
+    });
+  });
+  const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(820px,96vw)';
+}
+
+function vcComprobar(id) {
+  gas('comprobarVacio', { id, operador: APP.operador }, () => { toast('Registrado: enlaces comprobados', 'ok'); cargarVacios(); });
+}
+function vcResponder(id) {
+  gas('prepararRespuestaVacio', { id, operador: APP.operador }, r => {
+    toast('Borrador creado en Comunicación pública. Completa los datos oficiales antes de generar los textos.', 'ok'); cargarVacios(); irA('actualizaciones');
+  });
+}
+function vcDescartar(id) {
+  abrirModal('Descartar este punto', `<div class="fg full"><label>Motivo (queda registrado)</label><textarea id="vc-motivo" rows="3" placeholder="Ej.: es una cuenta de humor, no representa una duda real"></textarea></div>`, 'Descartar', 'btn-r', () => {
+    const m = document.getElementById('vc-motivo').value.trim();
+    if (!m) { toast('Indica el motivo', 'err'); return; }
+    gas('descartarVacio', { id, motivo: m, operador: APP.operador }, () => { cerrarModales(); cargarVacios(); });
   });
 }
 
