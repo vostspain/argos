@@ -268,6 +268,8 @@ body.gas-lento #gas-pill{display:flex}
 .alert-card.energia-ok{border-left:3px solid var(--green);background:#f0fdf4}
 .alert-card.boya{border-left:3px solid #0369a1;background:#f0f9ff;padding:6px 12px}
 .alert-card.boya.amarillo{border-left-color:#ca8a04;background:#fefce8}
+.boya-tt{background:rgba(255,255,255,.9);border:1px solid #cbd5e1;border-radius:4px;padding:0 4px;font-size:11px;font-weight:600;color:#0F3460;box-shadow:none}
+.boya-tt:before{display:none}
 .alert-card.alud{border-left:3px solid #16a34a;background:#f0fdf4}
 .alert-card.alud.g2{border-left-color:#ca8a04;background:#fefce8}
 .alert-card.alud.g3{border-left-color:var(--alert);background:var(--alert-bg)}
@@ -1708,8 +1710,38 @@ function renderizarMarcadores(incs) {
   else if (bounds.length > 1) _mapaDash.fitBounds(bounds, { padding: [30, 30] });
 }
 
+// ── Boyas de Puertos del Estado en el mapa del panel ──
+var _boyasUlt = [];
+var _capaBoyas = null;
+var _ctlBoyas = null;
+var BOYA_COL = ['#16a34a', '#eab308', '#f97316', '#dc2626'];
+function pintarBoyasMapa(boyas) {
+  if (Array.isArray(boyas)) _boyasUlt = boyas;
+  if (typeof L === 'undefined' || !_mapaDash) return;
+  if (!_capaBoyas) {
+    _capaBoyas = L.layerGroup().addTo(_mapaDash);
+    _ctlBoyas = L.control.layers(null, { '🌊 Boyas (Puertos del Estado)': _capaBoyas }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+  }
+  _capaBoyas.clearLayers();
+  const fn = x => String(x).replace('.', ',');
+  _boyasUlt.forEach(b => {
+    const la = parseFloat(b.lat), lo = parseFloat(b.lon);
+    if (isNaN(la) || isNaN(lo)) return;
+    const ok = b.estado === 'ok';
+    const col = ok ? BOYA_COL[Math.min(3, b.nivel || 0)] : '#9CA3AF';
+    const m = L.circleMarker([la, lo], { radius: 9, color: '#ffffff', weight: 2, fillColor: col, fillOpacity: ok ? 0.95 : 0.6 });
+    const nivTxt = !ok ? 'Sin datos recientes' : (b.nivel ? (b.causa === 'viento' ? 'Viento' : 'Oleaje') + ' ' + esc(b.nivelTxt) : 'Normal');
+    const det = ok
+      ? `<div style="font-size:13px">Hm0 <b>${fn(b.hm0)} m</b>${b.tp != null ? ' · Tp ' + fn(b.tp) + ' s' : ''}${b.vientoKmh != null ? ' · viento ' + b.vientoKmh + ' km/h' : ''}${b.agua != null ? ' · agua ' + fn(b.agua) + ' ºC' : ''}</div><div style="font-size:12px;color:#6B7280">Lectura ${esc(b.hora)}</div>`
+      : `<div style="font-size:13px;color:#6B7280">${b.hora ? 'Última lectura ' + esc(b.hora) : 'PORTUS no devuelve datos'}</div>`;
+    m.bindPopup(`<div style="min-width:190px"><div style="font-weight:700;font-size:14px;color:#0F3460">🌊 ${esc(b.nombre)}</div><div style="font-size:12px;color:#6B7280;margin-bottom:3px">${esc(b.zona)} · ${nivTxt}</div>${det}<div style="font-size:12px;margin-top:4px"><a href="https://portus.puertos.es" target="_blank" rel="noopener">Datos en PORTUS →</a> · posición según PORTUS</div></div>`);
+    if (ok) m.bindTooltip(fn(b.hm0) + ' m', { permanent: true, direction: 'right', offset: [8, 0], className: 'boya-tt' });
+    m.addTo(_capaBoyas);
+  });
+}
+
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
@@ -1720,6 +1752,7 @@ function inicializarMapaDashboard(datosIniciales) {
   }).addTo(_mapaDash);
   if (datosIniciales) renderizarMarcadores(datosIniciales);
   else actualizarMapaDashboard();
+  pintarBoyasMapa();
 }
 
 function actualizarMapaDashboard() {
@@ -2337,13 +2370,13 @@ function _tabsAlertas(res) {
   // Contenido Red Eléctrica
   let pE;
   if (!en) {
-    pE = '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar Red Eléctrica</div>';
+    pE = '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar Red Eléctrica · <a href="https://demanda.ree.es/visiona/peninsula/demanda/total" target="_blank" rel="noopener" style="color:#15803d">ver demanda en tiempo real →</a></div>';
   } else if (en.estado === 'sin_datos') {
-    pE = `<div class="alert-card csn"><div style="font-weight:600;font-size:14px">Sin lecturas recientes de Red Eléctrica</div><div style="font-size:13px;color:var(--muted)">${esc(en.texto||'')}</div></div>`;
+    pE = `<div class="alert-card csn"><div style="font-weight:600;font-size:14px">Sin lecturas recientes de Red Eléctrica</div><div style="font-size:13px;color:var(--muted)">${esc(en.texto||'')}</div><div style="font-size:13px;margin-top:4px"><a href="https://demanda.ree.es/visiona/peninsula/demanda/total" target="_blank" rel="noopener" style="color:#15803d">Ver demanda en tiempo real (Red Eléctrica) →</a></div></div>`;
   } else {
     const cls = en.estado === 'critico' ? 'rojo' : en.estado === 'atencion' ? 'naranja' : 'energia-ok';
     const tit = en.estado === 'critico' ? 'Caída brusca de la demanda eléctrica' : en.estado === 'atencion' ? 'Variación anómala de la demanda eléctrica' : 'Demanda eléctrica con evolución normal';
-    pE = `<div class="alert-card ${cls}"><div style="font-weight:600;font-size:14px">${esc(tit)}</div><div style="font-size:13px;color:var(--muted)"><span class="mono">${esc(String(en.demanda_mw).replace(/\B(?=(\d{3})+(?!\d))/g,'.'))} MW</span> a las <span class="mono">${esc(en.hora)}</span>${en.texto?' · '+esc(en.texto):''}</div>${en.estado!=='ok'?'<div style="font-size:13px;margin-top:4px">Puede deberse a un apagón o a una pérdida de suministro. Conviene contrastarlo con el 112 y con Red Eléctrica antes de darlo por confirmado.</div>':''}</div>`;
+    pE = `<div class="alert-card ${cls}"><div style="font-weight:600;font-size:14px">${esc(tit)}</div><div style="font-size:13px;color:var(--muted)"><span class="mono">${esc(String(en.demanda_mw).replace(/\B(?=(\d{3})+(?!\d))/g,'.'))} MW</span> a las <span class="mono">${esc(en.hora)}</span>${en.texto?' · '+esc(en.texto):''}</div><div style="font-size:13px;margin-top:4px"><a href="https://demanda.ree.es/visiona/peninsula/demanda/total" target="_blank" rel="noopener" style="color:#15803d">Ver demanda en tiempo real (Red Eléctrica) →</a></div>${en.estado!=='ok'?'<div style="font-size:13px;margin-top:4px">Puede deberse a un apagón o a una pérdida de suministro. Conviene contrastarlo con el 112 y con Red Eléctrica antes de darlo por confirmado.</div>':''}</div>`;
   }
   // Contenido boyas de Puertos del Estado
   const fnum = x => String(x).replace('.', ',');
@@ -2352,7 +2385,7 @@ function _tabsAlertas(res) {
         if (b.estado !== 'ok') return `<div class="alert-card boya nodato"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span></div><div style="font-size:13px;color:var(--muted)">Sin datos recientes${b.hora?' (última lectura '+esc(b.hora)+')':''}</div></div>`;
         const cls = b.nivel >= 3 ? 'rojo' : b.nivel === 2 ? 'naranja' : b.nivel === 1 ? 'amarillo' : '';
         return `<div class="alert-card boya ${cls}"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span>${b.nivel?` <span style="font-size:12px;font-weight:600">· ${b.causa==='viento'?'viento':'oleaje'} ${esc(b.nivelTxt)}</span>`:''}</div><div style="font-size:13px;color:var(--muted)">Hm0 <span class="mono">${fnum(b.hm0)} m</span>${b.tp!=null?' · T<sub>p</sub> <span class="mono">'+fnum(b.tp)+' s</span>':''}${b.vientoKmh!=null?' · viento <span class="mono">'+b.vientoKmh+' km/h</span>':''}${b.agua!=null?' · agua <span class="mono">'+fnum(b.agua)+' ºC</span>':''} · <span class="mono">${esc(b.hora)}</span></div></div>`;
-      }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios. Niveles según los umbrales de avisos costeros de AEMET (oleaje y viento) aplicados a la medición real; AEMET emite sus avisos por previsión y zona.</div>'
+      }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios (<a href="https://portus.puertos.es" target="_blank" rel="noopener" style="color:#0369a1">abrir PORTUS</a>). Niveles según los umbrales de avisos costeros de AEMET (oleaje y viento) aplicados a la medición real; AEMET emite sus avisos por previsión y zona. Las boyas también se ven en el mapa del panel.</div>'
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar PORTUS</div>';
   // Contenido boletines de aludes (AEMET)
   const pAl = aludes.length
@@ -2414,6 +2447,7 @@ function renderAlertas(data) {
     const nB = bo.filter(b => b.nivel >= 1).length;
     const bMax = bo.reduce((m, b) => Math.max(m, b.nivel || 0), 0);
     const al = data.aludes || [];
+    try { pintarBoyasMapa(bo); } catch (_) {}
     const alMax = al.reduce((m, a) => Math.max(m, a.grado || 0), 0);
     ds.innerHTML =
       `<button class="ds-chip${nA?' warn':' ok'}" onclick="swAt(document.querySelector('#ext-alerts .at-tab'),'at-a')">⚡ ${nA?nA+' aviso'+(nA>1?'s':''):'Sin alertas'}</button>` +
