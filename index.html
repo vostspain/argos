@@ -1940,7 +1940,7 @@ const GAS_TIMEOUTS = {
   generarDesmentido: 150000, generarDrafts: 150000, generarNotaPrensa: 150000,
   generarHipotesis: 180000, generarLeccionesIncidente: 150000, generarInformeHTML: 150000,
   importarLecciones: 240000, generarVectoresMonitor: 90000, sugerirFuentesOficiales: 120000, analizarAnalisisExterno: 200000,
-  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, detectarZonasSensibles: 120000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000, traducirActualizacion: 240000, traducirTarjeta: 240000, analizarVaciosGrok: 240000
+  generarPromptAccion: 120000, ejecutarPromptAccion: 150000, generarBorradorSitrep: 150000, generarInformePDF: 150000, generarPodcastIncidente: 150000, generarEscenarioSimulacro: 180000, detectarZonasSensibles: 120000, generarNotaActivacion: 150000, generarBorradorPlantilla: 150000, traducirActualizacion: 240000, traducirTarjeta: 240000, analizarVaciosGrok: 240000
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
@@ -3801,17 +3801,27 @@ function mostrarPanel(prefix, show) {
 // ═══ INFORME PDF ══════════════════════════════════════════════
 function abrirInforme() {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
-  toast('Generando informe, espera...', 'info');
-  gas('generarInformeHTML', APP.incActivo.id, res => {
-    if (!res.ok) { toast('Error: ' + (res.error || 'desconocido'), 'err'); return; }
-    if (res.html) {
-      const blob = new Blob([res.html], { type: 'text/html' });
-      const url  = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    } else {
-      toast('Error generando el informe', 'err');
-    }
+  gas('getFirma', { email: APP.email, operador: APP.operador }, r => {
+    const f = r.data || {};
+    abrirModal('Informe del incidente (PDF)', `<p style="font-size:13px;color:var(--muted);margin-top:0">Saldrá con portada y sobre la hoja oficial de VOST Spain. Indica quién lo firma: lo decides tú.</p>
+      <div class="fgr">
+        <div class="fg"><label>Elabora (nombre) *</label><input id="inf-nom" type="text" value="${esc(f.nombre || APP.operador || '')}"></div>
+        <div class="fg"><label>Cargo / organización</label><input id="inf-car" type="text" value="${esc(f.cargo || '')}" placeholder="Ej. Secretario VOST Spain"></div>
+        <div class="fg"><label>Contacto</label><input id="inf-con" type="text" value="${esc(f.contacto || '')}" placeholder="Teléfono o correo"></div>
+        <div class="fg"><label>Marcado de difusión</label><select id="inf-mar">${SR_MARCADOS.map(m => `<option${m === 'Uso interno' ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
+      </div>
+      <label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-top:8px"><input id="inf-rec" type="checkbox" checked> Recordar esta firma para los próximos documentos</label>`,
+      'Generar PDF', 'btn-p', () => {
+        const v = k => document.getElementById(k).value.trim();
+        const o = { id: APP.incActivo.id, operador: APP.operador, email: APP.email, nombre: v('inf-nom'), cargo: v('inf-car'), contacto: v('inf-con'), marcado: document.getElementById('inf-mar').value, recordar: document.getElementById('inf-rec').checked };
+        if (!o.nombre) { toast('Indica quién elabora el informe', 'err'); return; }
+        cerrarModales(); toast('Generando informe, espera…', 'info');
+        gas('generarInformePDF', o, res => {
+          if (!res.ok) { toast('Error: ' + (res.error || 'desconocido'), 'err'); return; }
+          const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + res.base64; a.download = res.nombre; document.body.appendChild(a); a.click(); a.remove();
+          toast('Informe generado', 'ok');
+        }, null, 150000);
+      });
   });
 }
 
@@ -6654,7 +6664,7 @@ function srRenderLista() {
   const enviados = {}; SR.lista.forEach(s => { if (s.Estado === 'Enviado') enviados[s.ID_Narrativa] = (enviados[s.ID_Narrativa] || 0) + 1; });
   const elegibles = SR.nars.filter(n => Number(n.NCRS_Total) >= 4 && !abiertos[n.ID_Narrativa]);
   const el = document.getElementById('sr-elegibles');
-  el.innerHTML = `<div class="hx-lab">Narrativas con NCRS ≥ 4 sin SITREP en curso (${elegibles.length})</div>` +
+  el.innerHTML = `<div class="fx ai g8 fw" style="justify-content:space-between"><div class="hx-lab" style="margin:0">Narrativas con NCRS ≥ 4 sin SITREP en curso (${elegibles.length})</div><button class="btn btn-gh btn-sm" onclick="dirGestionar()">📇 Directorio de destinatarios</button></div>` +
     (elegibles.length ? elegibles.map(n => `<div class="alert-card rojo" style="margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <span class="bx bx-r">NCRS ${esc(n.NCRS_Total)}</span><span class="bx bx-m">${esc(n.Plataforma || '')}</span>
       <span style="flex:1;min-width:200px;font-size:14px">${esc(tc(n.Descripcion, 140))}</span>
@@ -6673,7 +6683,7 @@ function srRenderLista() {
 
 function srGenerar(idNar) {
   toast('Generando borrador con IA… puede tardar un minuto', 'info');
-  gas('generarBorradorSitrep', { id_narrativa: idNar, operador: APP.operador }, r => {
+  gas('generarBorradorSitrep', { id_narrativa: idNar, operador: APP.operador, email: APP.email }, r => {
     toast('Borrador creado: ' + r.referencia + '. Revísalo antes de aprobarlo.', 'ok');
     gas('getSitreps', APP.incActivo.id, rs => { SR.lista = rs.data || []; srAbrir(r.id); });
   }, e => { if (e && e.existente) srAbrir(e.existente); });
@@ -6696,7 +6706,7 @@ function srAbrir(id) {
     ${bor ? '<div class="info-box" style="font-size:13px">Borrador redactado con IA a partir de los datos del incidente y de la narrativa. <strong>Revísalo y corrígelo</strong>: hasta que lo apruebes no se genera el PDF. Las evidencias salen de los enlaces ya registrados; no se inventan.</div>' : ''}
     ${s.Estado === 'Anulado' ? `<div class="info-box" style="font-size:13px">Anulado por ${esc(s.Anulado_Por)} el ${esc(s.Anulado_En)}. Motivo: ${esc(s.Motivo_Anulacion)}</div>` : ''}
     <div class="fgr">
-      <div class="fg full"><label>Para (destinatarios) *</label><input id="sr-Destinatarios" type="text" ${ro} value="${esc(s.Destinatarios)}" placeholder="Ej. Dirección General de Emergencias; Gabinete de prensa del Ayuntamiento…"></div>
+      <div class="fg full"><label>Para (destinatarios) *</label><div class="fx g8"><input id="sr-Destinatarios" type="text" style="flex:1" ${ro} value="${esc(s.Destinatarios)}" placeholder="Elige del directorio o escribe, separando con punto y coma">${bor ? `<button class="btn btn-gh" type="button" onclick="dirElegir()">📇 Directorio</button>` : ''}</div></div>
       <div class="fg"><label>Marcado de difusión</label><select id="sr-Marcado" ${ro}>${SR_MARCADOS.map(m => `<option${m === s.Marcado ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
       ${campo('Confianza', 'Nivel de confianza', 'in', 0, 'Alta / Media / Baja — motivo')}
       <div class="fg full"><label>Asunto *</label><input id="sr-Asunto" type="text" maxlength="200" ${ro} value="${esc(s.Asunto)}"></div>
@@ -6704,8 +6714,9 @@ function srAbrir(id) {
       ${campo('Valoracion', '4. Valoración *', 'ta', 7)}
       ${campo('Evidencias', '3. Evidencias y fuentes (una por línea, con su enlace)', 'ta', 5)}
       ${campo('Recomendaciones', '5. Recomendaciones * (una por línea)', 'ta', 5)}
-      ${campo('Remitente', 'Remitente *', 'in', 0)}${campo('Cargo_Remitente', 'Cargo / organización', 'in', 0, 'Ej. VOST Spain — Coordinación')}
+      ${campo('Remitente', 'Elabora (nombre) *', 'in', 0)}${campo('Cargo_Remitente', 'Cargo / organización', 'in', 0, 'Ej. VOST Spain — Coordinación')}
       ${campo('Contacto', 'Contacto', 'in', 0, 'Teléfono o correo para dudas')}
+      ${bor ? `<div class="fg" style="align-self:end"><button class="btn btn-gh btn-sm" type="button" onclick="srGuardarFirma()">💾 Guardar como mi firma</button></div>` : ''}
     </div>
     <div class="fx g8 fw" style="margin:12px 0">
       <button class="btn btn-gh" onclick="srVistaPrevia()">👁 Vista previa de la hoja</button>
@@ -6717,6 +6728,107 @@ function srAbrir(id) {
     </div>
     <div class="hx-lab">Trazabilidad</div><div id="sr-traza" style="font-size:13px"></div>`;
   srCargarTraza(id);
+}
+
+
+// ── Directorio de destinatarios ──────────────────────────────
+const DIR = { lista: [] };
+const dirPuede = () => ['Administrador', 'Responsable'].includes(APP.rol);
+function dirTexto(d) {
+  const p = [d.Persona, d.Cargo].filter(Boolean).join(', ');
+  return (p ? p + (d.Organismo ? ' (' + d.Organismo + ')' : '') : (d.Organismo || '')).replace(/;/g, ',');
+}
+function dirCargar(fn) { gas('getDestinatarios', null, r => { DIR.lista = r.data || []; fn(); }); }
+function _dirGrupos() {
+  const g = {}; DIR.lista.forEach(d => { (g[d.Grupo || 'Sin grupo'] = g[d.Grupo || 'Sin grupo'] || []).push(d); });
+  return g;
+}
+
+function dirElegir() {
+  dirCargar(() => {
+    const inp = document.getElementById('sr-Destinatarios'); if (!inp) return;
+    const actual = inp.value.split(/\s*;\s*/).map(s => s.trim()).filter(Boolean);
+    const libres = actual.filter(t => !DIR.lista.some(d => dirTexto(d) === t));
+    if (!DIR.lista.length) { toast('El directorio está vacío. Un Responsable puede añadir destinatarios.', 'info'); }
+    const g = _dirGrupos();
+    const html = `<input id="dir-q" type="text" placeholder="Buscar por organismo, persona o cargo…" oninput="dirFiltrar()" style="width:100%;margin-bottom:8px">
+      <div id="dir-lista" style="max-height:52vh;overflow:auto">` + (DIR.lista.length ? Object.keys(g).map(k => `<div class="dir-g"><div class="hx-lab" style="margin:10px 0 4px">${esc(k)}</div>` +
+        g[k].map(d => `<label class="dir-i" data-q="${esc((dirTexto(d) + ' ' + (d.Correo || '')).toLowerCase())}" style="display:flex;gap:8px;align-items:flex-start;padding:4px 2px;font-size:14px;cursor:pointer">
+          <input type="checkbox" class="dir-c" value="${esc(d.ID_Destinatario)}" ${actual.includes(dirTexto(d)) ? 'checked' : ''}>
+          <span><strong>${esc(d.Persona || d.Organismo)}</strong>${d.Persona && d.Organismo ? ' · ' + esc(d.Organismo) : ''}${d.Cargo ? '<br><span style="color:var(--muted);font-size:12px">' + esc(d.Cargo) + '</span>' : ''}</span></label>`).join('') + '</div>').join('')
+        : '<div style="color:var(--muted);font-size:13px">Sin destinatarios en el directorio.</div>') + `</div>` +
+      (libres.length ? `<div style="font-size:12px;color:var(--muted);margin-top:8px">Se conservarán los escritos a mano: ${esc(libres.join('; '))}</div>` : '');
+    abrirModal('Elegir destinatarios', html, 'Usar los marcados', 'btn-p', () => {
+      const ids = new Set([...document.querySelectorAll('.dir-c:checked')].map(c => c.value));
+      const marcados = DIR.lista.filter(d => ids.has(d.ID_Destinatario)).map(dirTexto);
+      inp.value = marcados.concat(libres).join('; ');
+      cerrarModales();
+    });
+  });
+}
+function dirFiltrar() {
+  const q = (document.getElementById('dir-q').value || '').toLowerCase().trim();
+  document.querySelectorAll('.dir-i').forEach(e => { e.style.display = !q || e.dataset.q.indexOf(q) !== -1 ? 'flex' : 'none'; });
+  document.querySelectorAll('.dir-g').forEach(g => { g.style.display = [...g.querySelectorAll('.dir-i')].some(e => e.style.display !== 'none') ? '' : 'none'; });
+}
+
+function dirGestionar() {
+  dirCargar(() => {
+    const p = dirPuede();
+    const filas = DIR.lista.map(d => `<tr><td style="padding:5px 8px">${esc(d.Organismo)}</td><td style="padding:5px 8px">${esc(d.Persona)}${d.Cargo ? '<br><span style="color:var(--muted);font-size:12px">' + esc(d.Cargo) + '</span>' : ''}</td>
+      <td style="padding:5px 8px;font-size:12px">${esc(d.Correo)}${d.Telefono ? '<br>' + esc(d.Telefono) : ''}</td><td style="padding:5px 8px;font-size:12px">${esc(d.Grupo)}</td>
+      <td style="padding:5px 8px;white-space:nowrap">${p ? `<button class="btn btn-gh btn-sm" onclick="dirForm('${esc(d.ID_Destinatario)}')">Editar</button> <button class="btn btn-r btn-sm" onclick="dirBorrar('${esc(d.ID_Destinatario)}')">Quitar</button>` : ''}</td></tr>`).join('');
+    abrirModal('Directorio de destinatarios', `
+      ${p ? `<div class="fx g8 fw" style="margin-bottom:8px"><button class="btn btn-p btn-sm" onclick="dirForm('')">+ Añadir</button><button class="btn btn-gh btn-sm" onclick="dirImportar()">Importar lista</button></div>`
+        : '<div class="info-box" style="font-size:13px">Lo mantiene un Responsable o Administrador. Aquí puedes consultarlo; para elegir destinatarios, usa el botón "Directorio" dentro del SITREP.</div>'}
+      <div style="max-height:56vh;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">${filas ? '<tr style="text-align:left;color:var(--muted);font-size:12px"><th style="padding:4px 8px">Organismo</th><th style="padding:4px 8px">Persona y cargo</th><th style="padding:4px 8px">Contacto</th><th style="padding:4px 8px">Grupo</th><th></th></tr>' + filas : '<tr><td style="color:var(--muted);padding:8px">Aún no hay destinatarios.</td></tr>'}</table></div>`,
+      'Cerrar', 'btn-gh', cerrarModales);
+    const mm = document.querySelector('#modal-bd .modal'); if (mm) mm.style.width = 'min(860px, 96vw)';
+  });
+}
+
+function dirForm(id) {
+  const d = DIR.lista.find(x => x.ID_Destinatario === id) || {};
+  const grupos = [...new Set(DIR.lista.map(x => x.Grupo).filter(Boolean))];
+  abrirModal(id ? 'Editar destinatario' : 'Añadir destinatario', `<div class="fgr">
+    <div class="fg full"><label>Organismo</label><input id="dr-org" type="text" value="${esc(d.Organismo || '')}" placeholder="Ej. Delegación del Gobierno en Andalucía"></div>
+    <div class="fg"><label>Persona</label><input id="dr-per" type="text" value="${esc(d.Persona || '')}"></div>
+    <div class="fg"><label>Cargo</label><input id="dr-car" type="text" value="${esc(d.Cargo || '')}" placeholder="Ej. Jefa de Protección Civil"></div>
+    <div class="fg"><label>Correo</label><input id="dr-cor" type="email" value="${esc(d.Correo || '')}"></div>
+    <div class="fg"><label>Teléfono</label><input id="dr-tel" type="text" value="${esc(d.Telefono || '')}"></div>
+    <div class="fg full"><label>Grupo <span style="font-weight:400;color:var(--muted)">(para ordenarlos: Autoridades, Medios, Voluntariado…)</span></label><input id="dr-gru" type="text" list="dr-grupos" value="${esc(d.Grupo || '')}"><datalist id="dr-grupos">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div></div>`,
+    'Guardar', 'btn-p', () => {
+      const v = k => document.getElementById(k).value.trim();
+      const o = { id: id, email: APP.email, operador: APP.operador, Organismo: v('dr-org'), Persona: v('dr-per'), Cargo: v('dr-car'), Correo: v('dr-cor'), Telefono: v('dr-tel'), Grupo: v('dr-gru') };
+      if (!o.Organismo && !o.Persona) { toast('Indica al menos el organismo o la persona', 'err'); return; }
+      gas('guardarDestinatario', o, () => { toast('Destinatario guardado', 'ok'); dirGestionar(); });
+    });
+}
+
+function dirBorrar(id) {
+  const d = DIR.lista.find(x => x.ID_Destinatario === id); if (!d) return;
+  abrirModal('Quitar del directorio', `<p>Se quitará <strong>${esc(dirTexto(d))}</strong> del directorio. Los SITREP ya emitidos no cambian.</p>`, 'Quitar', 'btn-r', () => {
+    gas('eliminarDestinatario', { id: id, email: APP.email, operador: APP.operador }, () => { toast('Quitado del directorio', 'ok'); dirGestionar(); });
+  });
+}
+
+function dirImportar() {
+  abrirModal('Importar destinatarios', `<p style="font-size:13px;color:var(--muted);margin-top:0">Pega una línea por destinatario, con este orden y separados por punto y coma (o copiando las columnas desde una hoja de cálculo):<br><strong>Organismo; Persona; Cargo; Correo; Teléfono; Grupo</strong></p>
+    <textarea id="dr-imp" rows="10" style="width:100%" placeholder="Delegación del Gobierno; Ana Pérez; Jefa de Protección Civil; ana@ejemplo.es; 600000000; Autoridades"></textarea>`, 'Importar', 'btn-p', () => {
+    const t = document.getElementById('dr-imp').value; if (!t.trim()) { toast('Pega al menos una línea', 'err'); return; }
+    gas('importarDestinatarios', { texto: t, email: APP.email, operador: APP.operador }, r => {
+      toast(r.nuevos + ' añadidos' + (r.repetidos ? ', ' + r.repetidos + ' ya estaban' : '') + (r.errores && r.errores.length ? ', ' + r.errores.length + ' con error' : ''), r.errores && r.errores.length ? 'info' : 'ok');
+      if (r.errores && r.errores.length) {
+        abrirModal('Líneas sin importar', '<ul style="font-size:13px;padding-left:18px">' + r.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>', 'Ver el directorio', 'btn-p', dirGestionar);
+      } else dirGestionar();
+    });
+  });
+}
+
+function srGuardarFirma() {
+  const v = k => (document.getElementById('sr-' + k) || {}).value || '';
+  gas('guardarFirma', { email: APP.email, operador: APP.operador, nombre: v('Remitente'), cargo: v('Cargo_Remitente'), contacto: v('Contacto') },
+    () => toast('Firma guardada: se usará en tus próximos SITREP e informes', 'ok'));
 }
 
 function srVolver() { SR.sel = null; srRenderLista(); }
@@ -6754,8 +6866,15 @@ function srAprobar() {
 function srVistaPrevia() {
   const ver = () => gas('previsualizarSitrep', SR.sel.ID_Sitrep, r => {
     abrirModal('Vista previa de la hoja', `<iframe id="sr-frame" style="width:100%;height:68vh;border:1px solid var(--border);background:#fff"></iframe>
-      <div style="font-size:12px;color:var(--muted);margin-top:4px">La paginación y los márgenes exactos los fija el PDF final.</div>`, 'Cerrar', 'btn-gh', cerrarModales);
-    document.getElementById('sr-frame').srcdoc = r.html;
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">Es el mismo PDF que se generará al aprobar, sobre la hoja oficial de VOST Spain.</div>`, 'Cerrar', 'btn-gh', cerrarModales);
+    const fr = document.getElementById('sr-frame');
+    if (r.pdf_b64) {
+      try {
+        const bin = atob(r.pdf_b64), u8 = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+        fr.src = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+      } catch (_) { fr.srcdoc = r.html; }
+    } else fr.srcdoc = r.html;
   });
   if (SR.sel.Estado === 'Borrador') srGuardar(true, ver); else ver();
 }
