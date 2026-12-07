@@ -5657,9 +5657,23 @@ function _renderAnalisis() {
             <div class="fx g8 fw" style="margin-top:8px">
               <button class="btn btn-gh btn-sm" onclick="_anVerOriginal('${a.id}')">📄 Ver original</button>
               <button class="btn btn-gh btn-sm" onclick="_anAnalizar('${a.id}')">↻ ${an ? 'Re-analizar' : 'Analizar ahora'}</button>
+              ${(a.operador === APP.operador || ['Administrador', 'Responsable'].includes(APP.rol)) ? `<button class="btn btn-gh btn-sm" style="color:var(--red)" onclick="_anEliminar('${a.id}')">🗑 Eliminar</button>` : ''}
             </div></div></details>`;
       }).join('') + '</details>';
   }).join('');
+}
+
+function _anEliminar(id) {
+  const a = (APP._anList || []).find(x => x.id === id); if (!a) return;
+  const enJ2 = (a.analisis?.datos_propuestos || []).filter(d => d.estado === 'registrada').length;
+  abrirModal('Eliminar análisis externo', `
+    <p>Vas a eliminar <strong>«${esc(a.titulo)}»</strong> (${esc(a.tipo)}, subido por ${esc(a.operador || '—')} el ${esc(a.timestamp)}).</p>
+    <div class="warn-box" style="margin:10px 0"><strong>No se puede deshacer.</strong> Se borran el documento original y su análisis. Si quieres conservar una copia, pulsa antes «📄 Ver original».</div>
+    ${enJ2 ? `<p style="font-size:14px">Los ${enJ2} dato(s) que ya enviaste a J2 desde este análisis <strong>se conservan</strong>: son registros independientes.</p>` : ''}
+    <p style="font-size:13px;color:var(--muted)">Queda constancia en el canal de Slack del incidente: quién lo elimina y cuándo.</p>`,
+    'Eliminar definitivamente', 'btn-r', () => {
+    gas('eliminarAnalisisExterno', { id, operador: APP.operador, email: APP.email }, () => { cerrarModales(); toast('Análisis eliminado', 'ok'); cargarAnalisisExternos(); });
+  });
 }
 
 function _anAnalizar(id) {
