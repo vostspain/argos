@@ -7004,7 +7004,20 @@ function subirTextoSlack(base, texto, comentario, ext, mime, opc) {
 }
 function informeSlackAhora() {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
-  gas('enviarInformeSituacionSlack', APP.incActivo.id, () => toast('Informe de situación enviado a Slack', 'ok'));
+  gas('enviarInformeSituacionSlack', APP.incActivo.id, () => toast('Informe de situación enviado a Slack', 'ok'), e => { if (e && e.canal_perdido) slackVincular(true); });
+}
+
+// Si el canal se ha renombrado o ya no se encuentra, se vincula de nuevo con su nombre actual.
+function slackVincular(reenviar) {
+  if (!APP.incActivo) return;
+  abrirModal('Vincular el canal de Slack', `<p style="margin-top:0">ARGOS no encuentra el canal de este incidente, probablemente porque se ha renombrado. Escribe el <strong>nombre actual</strong> del canal (sin #). El bot debe estar invitado al canal.</p>
+    <div class="fg full"><label>Nombre actual del canal</label><input id="sl-can" type="text" placeholder="Ej. dana-valencia-2026"></div>`, 'Vincular' + (reenviar ? ' y reenviar' : ''), 'btn-p', () => {
+    const c = document.getElementById('sl-can').value.trim(); if (!c) { toast('Indica el nombre del canal', 'err'); return; }
+    gas('vincularCanalSlack', { id: APP.incActivo.id, canal: c, operador: APP.operador }, r => {
+      cerrarModales(); toast('Canal vinculado: #' + r.canal, 'ok');
+      if (reenviar) gas('enviarInformeSituacionSlack', APP.incActivo.id, () => toast('Informe de situación enviado a Slack', 'ok'));
+    });
+  });
 }
 
 // ═══ MÓDULO DE SIMULACROS ════════════════════════════════════
