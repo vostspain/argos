@@ -1346,67 +1346,72 @@ body.gas-lento #gas-pill{display:flex}
 <div id="toast"></div>
 
 <script>
-// ═══ TIPOS DE INCIDENTE (Tácticas Operativas + Incidente Cibernético) ═══════
+// ═══ TIPOS DE INCIDENTE (Tácticas operativas incidentales VOST SPAIN, 23 apartados) ═══════
 const TIPOS_INCIDENTE = [
-  { grupo: 'Personas',
-    ops: ['Persona desaparecida'] },
-  { grupo: 'Montaña y medio natural',
-    ops: ['Búsqueda o rescate en montaña'] },
-  { grupo: 'Medio acuático',
-    ops: ['Rescate acuático / Incidente en medio acuático'] },
-  { grupo: 'Incendio',
-    ops: ['Incendio urbano','Incendio industrial','Incendio forestal'] },
-  { grupo: 'Mercancías peligrosas (TPC/TPF)',
+  { grupo: '1 · Persona desaparecida',
+    ops: ['M0 — Persona desaparecida'] },
+  { grupo: '2 · Montaña, zona rural y periurbana',
+    ops: ['M1 — Rescate en montaña, zona rural o periurbana','M2 — Búsqueda de personas en montaña, zona rural o periurbana','SIMA — Rescate subterráneo'] },
+  { grupo: '3 · Medio acuático',
+    ops: ['AG1 — Salvamento en mar abierto','AG2 — Salvamento en litoral o costa','AG3 — Rescate o búsqueda en ríos y embalses'] },
+  { grupo: '4 · Incendios',
+    ops: ['IU — Incendio urbano','IIFF — Incendio forestal','INCIND — Incendio industrial'] },
+  { grupo: '5 · Mercancías peligrosas (TPC carretera, TPF ferrocarril)',
     ops: [
-      'TPC1/TPF1 — Avería sin incidencia en carga',
-      'TPC2/TPF2 — Continente dañado, sin fuga',
-      'TPC3/TPF3 — Fuga o derrame del contenido',
-      'TPC4/TPF4 — Incendio con fuga de contenido',
+      'TPC1/TPF1 — Avería o accidente sin daño en el continente',
+      'TPC2/TPF2 — Continente dañado, vuelco o descarrilamiento, sin fuga',
+      'TPC3/TPF3 — Continente dañado con fuga o derrame',
+      'TPC4/TPF4 — Daños o incendio en el continente, fuga ardiendo',
       'TPC5/TPF5 — Explosión del contenido'
     ]},
-  { grupo: 'Industria',
-    ops: ['Industria SEVESO'] },
-  { grupo: 'Ferrocarril',
-    ops: ['Ferrocarril — Arrollamiento (T1)','Ferrocarril — Descarrilamiento / Choque / Incendio (T2)'] },
-  { grupo: 'Aviación',
-    ops: ['Aviación — Fuera del aeropuerto (TXORI-1)','Aviación — En aeropuerto (TXORI-A/B/G)'] },
-  { grupo: 'Medio urbano',
-    ops: ['Rescate urbano / Medio urbano'] },
-  { grupo: 'Nuclear',
-    ops: ['Nuclear — Central nuclear','Nuclear — Riesgo radiactivo (RBQ)'] },
-  { grupo: 'Gas',
-    ops: ['Gas — Fuga / Incendio / Explosión'] },
-  { grupo: 'Contaminación ambiental',
-    ops: ['Contaminación ambiental'] },
-  { grupo: 'Meteorología',
-    ops: ['Meteorología adversa (METEO)'] },
-  { grupo: 'Logística',
-    ops: ['Abastecimiento'] },
-  { grupo: 'Geología',
-    ops: ['Desprendimientos / Deslizamientos'] },
-  { grupo: 'Social',
-    ops: ['Evacuación / Albergue'] },
-  { grupo: 'Infraestructura',
-    ops: ['Presas'] },
-  { grupo: 'Tráfico',
-    ops: ['Accidentes de tráfico (TG)'] },
-  { grupo: 'Sanitario / Masivo',
-    ops: ['Incidente Múltiples Víctimas (IMV)'] },
-  { grupo: 'Seguridad',
-    ops: ['Incidentes Extraordinarios Violentos (IEV)','Incidentes Conductas Autolíticas (ICA)'] },
-  { grupo: 'Rescate especializado',
-    ops: ['BREC — Búsqueda y Rescate en Estructuras Colapsadas'] },
-  { grupo: 'Laboral',
-    ops: ['Accidentes laborales (PG1)'] },
-  { grupo: 'Dispositivos',
-    ops: ['DRP — Dispositivos de Riesgo Previsible'] },
-  { grupo: 'Ciberseguridad',
-    ops: ['Incidente cibernético'] }
+  { grupo: '6 · Industria',
+    ops: ['QUIM/SEVESO — Accidente químico en empresa (incluye SEVESO)'] },
+  { grupo: '7 · Ferrocarril',
+    ops: ['FERR1 — Atropello de personas o vehículos','FERR2 — Descarrilamiento, choque, colisión o incendio'] },
+  { grupo: '8 · Aviación',
+    ops: ['AVI1 — Aeronave fuera de aeropuerto','AVI2 — Aeronave en aeropuerto'] },
+  { grupo: '9 · NRBQ',
+    ops: ['NUC0 — Central nuclear sin ayuda exterior','NUC1 — Central nuclear con ayuda exterior','RBQ — Materiales o instalaciones radiactivas, biológicas o químicas'] },
+  { grupo: '10 · Gas',
+    ops: ['GAS — Fuga, incendio o explosión de gas'] },
+  { grupo: '11 · Medio ambiente',
+    ops: ['CATM — Contaminación atmosférica','CRIP — Contaminación de río o pantano','CMAR — Contaminación de mar o zona mareal','CTIR — Contaminación de tierra o residuos'] },
+  { grupo: '12 · Meteorología adversa',
+    ops: ['METEO — Fenómenos meteorológicos adversos','METEOESP — Meteorología espacial','INUND — Inundaciones','NIEVE — Nevadas','EOLO — Vientos fuertes','TRMT — Tormentas'] },
+  { grupo: '13 · Abastecimiento',
+    ops: ['LOGST — Abastecimiento a la ciudadanía'] },
+  { grupo: '14 · Movimientos del terreno y riesgos geológicos',
+    ops: ['DESL — Desprendimientos y deslizamientos','ALUD — Aludes','SISMO — Movimientos sísmicos','TSUNAMI — Tsunami o maremoto','VOLCANO — Actividad volcánica'] },
+  { grupo: '15 · Evacuación y albergue',
+    ops: ['HOTEL — Evacuación y alojamiento de personas afectadas'] },
+  { grupo: '16 · Presas',
+    ops: ['PRESA/EMB — Posible rotura o desbordamiento de presa o embalse'] },
+  { grupo: '17 · Accidentes de tráfico',
+    ops: ['ACT1 — Accidente sin heridos','ACT2 — Accidente con heridos o atrapados'] },
+  { grupo: '18 · Incidentes con múltiples víctimas',
+    ops: ['IMV — Incidente con múltiples víctimas'] },
+  { grupo: '19 · Incidentes violentos extraordinarios',
+    ops: ['IVE — Acción violenta o amenaza intencionada en curso'] },
+  { grupo: '20 · Estructuras colapsadas',
+    ops: ['BREC — Búsqueda y rescate en estructuras colapsadas'] },
+  { grupo: '21 · Conductas autolíticas',
+    ops: ['AUTLS — Conducta autolítica'] },
+  { grupo: '22 · Ciberseguridad',
+    ops: ['CIBER — Incidente de ciberseguridad'] },
+  { grupo: '23 · Eventos',
+    ops: ['DRP — Dispositivo de riesgo previsible'] }
 ];
 
-// Generar HTML para select con optgroups
+// Generar HTML para select con optgroups. Si el valor guardado es de la tipología anterior,
+// se conserva como opción aparte para no perderlo al editar.
 function tiposSelect(valPorDefecto) {
-  return TIPOS_INCIDENTE.map(g =>
+  const todos = [].concat.apply([], TIPOS_INCIDENTE.map(g => g.ops));
+  let extra = '';
+  if (valPorDefecto && todos.indexOf(valPorDefecto) === -1) {
+    const v = String(valPorDefecto).replace(/"/g, '&quot;');
+    extra = '<optgroup label="Tipología anterior (conviene reclasificar)"><option value="' + v + '" selected>' + String(valPorDefecto).replace(/</g, '&lt;') + '</option></optgroup>';
+  }
+  return extra + TIPOS_INCIDENTE.map(g =>
     '<optgroup label="' + g.grupo + '">' +
     g.ops.map(o => '<option value="' + o + '"' + (o===valPorDefecto?' selected':'') + '>' + o + '</option>').join('') +
     '</optgroup>'
@@ -1414,7 +1419,7 @@ function tiposSelect(valPorDefecto) {
 }
 
 // Icono SVG + color para cada tipo (mapa y badges)
-const TIPO_CONFIG = {
+const TIPO_CONFIG_BASE = {
   'Persona desaparecida':                        { color:'#7c3aed', svg:'<circle cx="12" cy="8" r="4" fill="white"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="white" stroke-width="2" fill="none"/><text x="17" y="8" fill="white" font-size="7" font-weight="bold">?</text>' },
   'Búsqueda o rescate en montaña':               { color:'#78716c', svg:'<path d="M3 20l5-9 3 5 3-4 7 8H3z" fill="white"/>' },
   'Rescate acuático / Incidente en medio acuático':{ color:'#0284c7', svg:'<path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke="white" stroke-width="2" fill="none"/>' },
@@ -1451,13 +1456,80 @@ const TIPO_CONFIG = {
   'Incidente cibernético':                       { color:'#1e40af', svg:'<rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="white" stroke-width="1.8"/><path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="white" stroke-width="1.8"/><circle cx="12" cy="16" r="1.5" fill="white"/><path d="M12 17.5v2" stroke="white" stroke-width="1.5"/>' },
 };
 
+// Icono y color de la tipología nueva: se reutilizan los dibujos de la anterior (base) y se cambia el color donde hace falta.
+const TIPO_ICONO = {
+  'M0': ['Persona desaparecida'],
+  'M1': ['Búsqueda o rescate en montaña'],
+  'M2': ['Búsqueda o rescate en montaña','#a8a29e'],
+  'SIMA': ['Búsqueda o rescate en montaña','#57534e'],
+  'AG1': ['Rescate acuático / Incidente en medio acuático','#0c4a6e'],
+  'AG2': ['Rescate acuático / Incidente en medio acuático'],
+  'AG3': ['Rescate acuático / Incidente en medio acuático','#0891b2'],
+  'IU': ['Incendio urbano'],
+  'IIFF': ['Incendio forestal'],
+  'INCIND': ['Incendio industrial'],
+  'TPC1/TPF1': ['TPC1/TPF1 — Avería sin incidencia en carga'],
+  'TPC2/TPF2': ['TPC2/TPF2 — Continente dañado, sin fuga'],
+  'TPC3/TPF3': ['TPC3/TPF3 — Fuga o derrame del contenido'],
+  'TPC4/TPF4': ['TPC4/TPF4 — Incendio con fuga de contenido'],
+  'TPC5/TPF5': ['TPC5/TPF5 — Explosión del contenido'],
+  'QUIM/SEVESO': ['Industria SEVESO'],
+  'FERR1': ['Ferrocarril — Arrollamiento (T1)'],
+  'FERR2': ['Ferrocarril — Descarrilamiento / Choque / Incendio (T2)'],
+  'AVI1': ['Aviación — Fuera del aeropuerto (TXORI-1)'],
+  'AVI2': ['Aviación — En aeropuerto (TXORI-A/B/G)'],
+  'NUC0': ['Nuclear — Central nuclear'],
+  'NUC1': ['Nuclear — Central nuclear','#b45309'],
+  'RBQ': ['Nuclear — Riesgo radiactivo (RBQ)'],
+  'GAS': ['Gas — Fuga / Incendio / Explosión'],
+  'CATM': ['Contaminación ambiental','#64748b'],
+  'CRIP': ['Contaminación ambiental','#0e7490'],
+  'CMAR': ['Contaminación ambiental','#0369a1'],
+  'CTIR': ['Contaminación ambiental','#854d0e'],
+  'METEO': ['Meteorología adversa (METEO)'],
+  'METEOESP': ['Meteorología adversa (METEO)','#7c3aed'],
+  'INUND': ['Meteorología adversa (METEO)','#0369a1'],
+  'NIEVE': ['Meteorología adversa (METEO)','#38bdf8'],
+  'EOLO': ['Meteorología adversa (METEO)','#64748b'],
+  'TRMT': ['Meteorología adversa (METEO)','#4f46e5'],
+  'LOGST': ['Abastecimiento'],
+  'DESL': ['Desprendimientos / Deslizamientos'],
+  'ALUD': ['Desprendimientos / Deslizamientos','#0891b2'],
+  'SISMO': ['Desprendimientos / Deslizamientos','#a16207'],
+  'TSUNAMI': ['Rescate acuático / Incidente en medio acuático','#1e3a8a'],
+  'VOLCANO': ['Incendio urbano','#b91c1c'],
+  'HOTEL': ['Evacuación / Albergue'],
+  'PRESA/EMB': ['Presas'],
+  'ACT1': ['Accidentes de tráfico (TG)','#be123c'],
+  'ACT2': ['Accidentes de tráfico (TG)'],
+  'IMV': ['Incidente Múltiples Víctimas (IMV)'],
+  'IVE': ['Incidentes Extraordinarios Violentos (IEV)'],
+  'BREC': ['BREC — Búsqueda y Rescate en Estructuras Colapsadas'],
+  'AUTLS': ['Incidentes Conductas Autolíticas (ICA)'],
+  'CIBER': ['Incidente cibernético'],
+  'DRP': ['DRP — Dispositivos de Riesgo Previsible']
+};
+const TIPO_CONFIG = {};
+TIPOS_INCIDENTE.forEach(g => g.ops.forEach(o => {
+  const d = TIPO_ICONO[o.split(' — ')[0]];
+  const b = d && TIPO_CONFIG_BASE[d[0]];
+  if (b) TIPO_CONFIG[o] = { color: d[1] || b.color, svg: b.svg };
+}));
+
+// Equivalencias de la tipología anterior (solo para dibujar el icono de incidentes antiguos).
+const TIPO_ANTERIOR_A_CODIGO = {
+  'Nuclear/Radiológico': 'NUC0', 'Meteorológico': 'METEO',
+  'Accidentes de tráfico (TG)': 'ACT2', 'Contaminación ambiental': 'CTIR', 'Rescate urbano / Medio urbano': 'BREC'
+};
+
 // Obtener configuración de un tipo (con fallback)
 function getTipoConfig(tipo) {
-  // Buscar coincidencia exacta o parcial
   if (TIPO_CONFIG[tipo]) return TIPO_CONFIG[tipo];
-  for (const k of Object.keys(TIPO_CONFIG)) {
-    if (tipo && tipo.startsWith(k.split(' — ')[0])) return TIPO_CONFIG[k];
-  }
+  if (TIPO_CONFIG_BASE[tipo]) return TIPO_CONFIG_BASE[tipo];            // incidente con tipología anterior
+  const cod = String(tipo || '').split(' — ')[0].trim();
+  if (TIPO_ICONO[cod]) { const d = TIPO_ICONO[cod], b = TIPO_CONFIG_BASE[d[0]]; if (b) return { color: d[1] || b.color, svg: b.svg }; }
+  const alt = TIPO_ANTERIOR_A_CODIGO[tipo];
+  if (alt && TIPO_ICONO[alt]) { const d = TIPO_ICONO[alt], b = TIPO_CONFIG_BASE[d[0]]; if (b) return { color: d[1] || b.color, svg: b.svg }; }
   return { color: '#64748b', svg: '<circle cx="12" cy="12" r="5" fill="white"/>' };
 }
 
