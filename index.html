@@ -740,6 +740,8 @@ body.gas-lento #gas-pill{display:flex}
         <div class="ds-kpi"><span class="ds-num g" id="k-cerr">—</span><span class="ds-lbl">Cerrados</span></div>
         <span class="ds-div"></span>
         <div class="ds-kpi"><span class="ds-num r" id="k-nar">—</span><span class="ds-lbl">NCRS≥4</span></div>
+        <span class="ds-div"></span>
+        <div class="ds-kpi" id="k-sim-box" title="Los simulacros no cuentan en los demás indicadores"><span class="ds-num a" id="k-sim">—</span><span class="ds-lbl">🧪 Simulacros</span></div>
       </div>
       <span class="ds-div" style="margin-left:8px"></span>
       <div class="ds-srcs" id="ds-sources">
@@ -1791,6 +1793,21 @@ var _boyasUlt = [];
 var _capaBoyas = null;
 var _ctlBoyas = null;
 var BOYA_COL = ['#16a34a', '#eab308', '#f97316', '#dc2626'];
+// Barra con la altura de ola (Hm0 y Hmax) frente a los umbrales amarillo, naranja y rojo de la boya.
+function _boyaBarra(b) {
+  const u = b.umbrales || [4, 5, 8];
+  const max = Math.max(u[2] * 1.15, (b.hmax || b.hm0 || 0) * 1.1, 1);
+  const x = v => Math.min(100, (v / max) * 100).toFixed(1);
+  const fn = v => String(v).replace('.', ',');
+  const marca = (v, col, t) => `<line x1="${x(v)}%" x2="${x(v)}%" y1="0" y2="22" stroke="${col}" stroke-width="2"/><text x="${x(v)}%" y="34" font-size="10" fill="#6B7280" text-anchor="middle">${t}</text>`;
+  return `<svg viewBox="0 0 300 40" preserveAspectRatio="none" style="width:100%;max-width:340px;height:44px;display:block;margin-top:4px" role="img" aria-label="Altura de ola frente a umbrales">
+    <rect x="0" y="4" width="100%" height="8" rx="3" fill="#E5E7EB"/>
+    <rect x="0" y="4" width="${x(b.hm0 || 0)}%" height="8" rx="3" fill="#0284C7"/>
+    ${b.hmax != null ? `<rect x="0" y="14" width="${x(b.hmax)}%" height="6" rx="3" fill="#7DD3FC"/>` : ''}
+    ${marca(u[0], '#F59E0B', fn(u[0]) + ' m')}${marca(u[1], '#EA580C', fn(u[1]) + ' m')}${marca(u[2], '#DC2626', fn(u[2]) + ' m')}</svg>
+    <div style="font-size:11px;color:var(--muted)">Azul oscuro: Hm0 · azul claro: Hmax · marcas: umbrales amarillo, naranja y rojo</div>`;
+}
+
 function pintarBoyasMapa(boyas) {
   if (Array.isArray(boyas)) _boyasUlt = boyas;
   if (typeof L === 'undefined' || !_mapaDash) return;
@@ -1808,7 +1825,7 @@ function pintarBoyasMapa(boyas) {
     const m = L.circleMarker([la, lo], { radius: 9, color: '#ffffff', weight: 2, fillColor: col, fillOpacity: ok ? 0.95 : 0.6 });
     const nivTxt = !ok ? 'Sin datos recientes' : (b.nivel ? (b.causa === 'viento' ? 'Viento' : 'Oleaje') + ' ' + esc(b.nivelTxt) : 'Normal');
     const det = ok
-      ? `<div style="font-size:13px">Hm0 <b>${fn(b.hm0)} m</b>${b.tp != null ? ' · Tp ' + fn(b.tp) + ' s' : ''}${b.vientoKmh != null ? ' · viento ' + b.vientoKmh + ' km/h' : ''}${b.agua != null ? ' · agua ' + fn(b.agua) + ' ºC' : ''}</div><div style="font-size:12px;color:#6B7280">Lectura ${esc(b.hora)}</div>`
+      ? `<div style="font-size:13px">Hm0 <b>${fn(b.hm0)} m</b>${b.hmax != null ? ' · Hmax ' + fn(b.hmax) + ' m' : ''}${b.tp != null ? ' · Tp ' + fn(b.tp) + ' s' : ''}${b.tm02 != null ? ' · Tm02 ' + fn(b.tm02) + ' s' : ''}${b.dir != null ? ' · dir. ' + b.dir + 'º' : ''}${b.vientoKmh != null ? ' · viento ' + b.vientoKmh + ' km/h' : ''}${b.agua != null ? ' · agua ' + fn(b.agua) + ' ºC' : ''}</div><div style="font-size:12px;color:#6B7280">Lectura ${esc(b.hora)}</div>`
       : `<div style="font-size:13px;color:#6B7280">${b.hora ? 'Última lectura ' + esc(b.hora) : 'PORTUS no devuelve datos'}</div>`;
     m.bindPopup(`<div style="min-width:190px"><div style="font-weight:700;font-size:14px;color:#0F3460">🌊 ${esc(b.nombre)}</div><div style="font-size:12px;color:#6B7280;margin-bottom:3px">${esc(b.zona)} · ${nivTxt}</div>${det}<div style="font-size:12px;margin-top:4px"><a href="https://portus.puertos.es" target="_blank" rel="noopener">Datos en PORTUS →</a> · posición según PORTUS</div></div>`);
     if (ok) m.bindTooltip(fn(b.hm0) + ' m', { permanent: true, direction: 'right', offset: [8, 0], className: 'boya-tt' });
@@ -2354,6 +2371,10 @@ function cargarDashboard() {
     setText('k-stby', standby);
     setText('k-cerr', cerrados);
     setText('k-nar',  criticas);
+    const simAct = (r.data?.simulacros_activos ?? r.simulacros_activos ?? 0), simCri = (r.data?.simulacros_criticas ?? r.simulacros_criticas ?? 0);
+    setText('k-sim', simAct);
+    const kb = document.getElementById('k-sim-box');
+    if (kb) kb.title = 'Simulacros en curso (no cuentan en los demás indicadores)' + (simCri ? ' · ' + simCri + ' narrativa(s) con NCRS≥4 dentro de simulacros' : '');
 
     // Badge sidebar narrativas
     const bxNar = document.getElementById('bx-nar');
@@ -2463,7 +2484,10 @@ function _tabsAlertas(res) {
     ? boyas.map(b => {
         if (b.estado !== 'ok') return `<div class="alert-card boya nodato"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span></div><div style="font-size:13px;color:var(--muted)">Sin datos recientes${b.hora?' (última lectura '+esc(b.hora)+')':''}</div></div>`;
         const cls = b.nivel >= 3 ? 'rojo' : b.nivel === 2 ? 'naranja' : b.nivel === 1 ? 'amarillo' : '';
-        return `<div class="alert-card boya ${cls}"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span>${b.nivel?` <span style="font-size:12px;font-weight:600">· ${b.causa==='viento'?'viento':'oleaje'} ${esc(b.nivelTxt)}</span>`:''}</div><div style="font-size:13px;color:var(--muted)">Hm0 <span class="mono">${fnum(b.hm0)} m</span>${b.tp!=null?' · T<sub>p</sub> <span class="mono">'+fnum(b.tp)+' s</span>':''}${b.vientoKmh!=null?' · viento <span class="mono">'+b.vientoKmh+' km/h</span>':''}${b.agua!=null?' · agua <span class="mono">'+fnum(b.agua)+' ºC</span>':''} · <span class="mono">${esc(b.hora)}</span></div></div>`;
+        return `<div class="alert-card boya ${cls}"><div style="font-weight:600;font-size:14px">${esc(b.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(b.zona)}</span>${b.nivel?` <span style="font-size:12px;font-weight:600">· ${b.causa==='viento'?'viento':'oleaje'} ${esc(b.nivelTxt)}</span>`:''}</div><div style="font-size:13px;color:var(--muted)">Hm0 <span class="mono">${fnum(b.hm0)} m</span>${b.hmax!=null?' · Hmax <span class="mono">'+fnum(b.hmax)+' m</span>':''}${b.vientoKmh!=null?' · viento <span class="mono">'+b.vientoKmh+' km/h</span>':''}${b.agua!=null?' · agua <span class="mono">'+fnum(b.agua)+' ºC</span>':''} · <span class="mono">${esc(b.hora)}</span></div>
+          <div style="font-size:13px;color:var(--muted);margin-top:2px">Dir. media <span class="mono">${b.dir!=null?b.dir+'º':'—'}</span> · Dir. de pico <span class="mono">${b.dirPico!=null?b.dirPico+'º':'—'}</span> · T<sub>m02</sub> <span class="mono">${b.tm02!=null?fnum(b.tm02)+' s':'—'}</span> · T<sub>p</sub> <span class="mono">${b.tp!=null?fnum(b.tp)+' s':'—'}</span></div>
+          ${_boyaBarra(b)}
+          <div style="font-size:12px;margin-top:3px"><a href="https://portus.puertos.es/PortusData/rtChart?station=${b.id}&params=Hm0&unit0=METER&locale=es" target="_blank" rel="noopener" style="color:#0369a1">📈 Gráfica de altura en PORTUS</a> · <a href="https://portus.puertos.es/PortusData/rtChart?station=${b.id}&params=Tm02&dirParams=&int=default&isRadar=false&locale=es" target="_blank" rel="noopener" style="color:#0369a1">T<sub>m02</sub></a></div></div>`;
       }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios (<a href="https://portus.puertos.es" target="_blank" rel="noopener" style="color:#0369a1">abrir PORTUS</a>). Niveles según los umbrales de avisos costeros de AEMET (oleaje y viento) aplicados a la medición real; AEMET emite sus avisos por previsión y zona. Las boyas también se ven en el mapa del panel.</div>'
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar PORTUS</div>';
   // Contenido boletines de aludes (AEMET)
@@ -3695,12 +3719,21 @@ function mostrarPromptAccion(texto) {
   });
 }
 
+// Añade al final los hashtags del incidente activo que el texto aún no lleve.
+function _conHashtagsInc(texto) {
+  const inc = (APP.incActivo && (APP.incs || []).find(i => i.ID_Incidente === APP.incActivo.id)) || {};
+  const tags = String(inc.Hashtags || '').split(/\s+/).filter(t => /^#\w/.test(t));
+  const faltan = tags.filter(t => String(texto).toLowerCase().indexOf(t.toLowerCase()) === -1);
+  return faltan.length ? String(texto).replace(/\s+$/, '') + '\n\n' + faltan.join(' ') : String(texto);
+}
+
 function mostrarResultadoAccion(texto) {
   abrirModal('Resultado de la acción', `
     <div class="info-box" style="margin-bottom:10px"><strong>${esc(_accionCtx.accion)}</strong>
       <div style="font-size:14px;margin-top:3px">Revisa y ajusta el texto antes de publicarlo.</div></div>
     <div class="fg full"><label>Texto generado</label>
-      <textarea id="pa-resultado" rows="16" style="font-size:14px;line-height:1.5">${esc(texto)}</textarea></div>
+      <textarea id="pa-resultado" rows="16" style="font-size:14px;line-height:1.5">${esc(_conHashtagsInc(texto))}</textarea>
+      <div style="font-size:12px;color:var(--muted);margin-top:3px">Se han añadido al final los hashtags del incidente si el texto no los llevaba.</div></div>
     <div class="fx g8 fw" style="margin-top:10px">
       <button class="btn btn-gh btn-sm" onclick="copiarTextoPA('pa-resultado')">Copiar texto</button>
     </div>
@@ -3711,10 +3744,16 @@ function mostrarResultadoAccion(texto) {
       id_incidente: APP.incActivo.id, hechos: t,
       fuente: 'Texto generado por IA en ARGOS (' + _accionCtx.accion + ') · pendiente de verificar',
       objetivo: _accionCtx.accion, operador: APP.operador
-    }, () => {
-      toast('Texto enviado a Comunicación como borrador', 'ok');
+    }, res => {
+      toast('Texto enviado a Comunicación. Ya está seleccionado: pulsa «Generar borradores» para preparar los textos de cada red', 'ok');
       cerrarModales();
       irA('actualizaciones');
+      // Se deja seleccionada la actualización recién creada, para que se vea sin buscarla en el historial.
+      const abrir = (n) => {
+        if ((APP.acts || []).some(a => a.ID_Actualizacion === res.id)) { cambiarTabAct('nueva'); selActualizacion(res.id); }
+        else if (n < 10) setTimeout(() => abrir(n + 1), 600);
+      };
+      setTimeout(() => abrir(0), 700);
     });
   });
 }
@@ -4226,7 +4265,7 @@ function fpAbrir(img, nombre, slot) {
     <div class="info-box" style="margin-bottom:10px">ARGOS propone tapar caras (con más cuidado las de menores), matrículas, agentes y datos identificativos, y tiende a tapar de más. <strong>La imagen original no se sube: solo se guarda la versión con las zonas ya difuminadas.</strong> Revísala entera y corrige lo que haga falta.</div>
     <div id="fp-estado" style="font-size:14px;margin-bottom:8px"></div>
     <div style="text-align:center"><div class="fp-wrap" id="fp-wrap"></div></div>
-    <div style="font-size:13px;color:var(--mid);margin:8px 0">Arrastra sobre la imagen para tapar una zona más · pulsa una zona para quitarla (sirve por si ha tapado algo que sí se puede mostrar).</div>
+    <div style="font-size:13px;color:var(--mid);margin:8px 0">Arrastra sobre la imagen para tapar una zona más · arrastra una zona para moverla y tira del cuadradito de la esquina para cambiar su tamaño · pulsa la ✕ para quitarla (por si ha tapado algo que sí se puede mostrar).</div>
     <div class="fx g8" style="flex-wrap:wrap;margin-bottom:8px">
       <button class="btn btn-gh btn-sm" id="fp-btn-vista" onclick="fpVista()">👁 Ver cómo quedará</button>
       <button class="btn btn-gh btn-sm" onclick="fpReintentar()">🔄 Volver a analizar</button>
@@ -4267,10 +4306,24 @@ function fpPintarCajas() {
   FP.zonas.forEach((z, i) => {
     const d = document.createElement('div');
     d.className = 'fp-box' + (z.manual ? ' man' : ''); d.dataset.i = i;
-    d.style.cssText = `left:${z.x * 100}%;top:${z.y * 100}%;width:${z.w * 100}%;height:${z.h * 100}%`;
-    d.innerHTML = `<span>${FP_ETIQ[z.manual ? 'manual' : z.tipo] || 'Zona'}</span><b title="Quitar">✕</b>`;
-    d.addEventListener('pointerdown', ev => { ev.stopPropagation(); });
-    d.addEventListener('click', ev => { ev.stopPropagation(); FP.zonas.splice(i, 1); fpPintarCajas(); });
+    d.style.cssText = `left:${z.x * 100}%;top:${z.y * 100}%;width:${z.w * 100}%;height:${z.h * 100}%;cursor:move`;
+    d.innerHTML = `<span>${FP_ETIQ[z.manual ? 'manual' : z.tipo] || 'Zona'}</span><b title="Quitar esta zona">✕</b><i class="fp-h" title="Arrastra para cambiar el tamaño" style="position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;background:#fff;border:2px solid #0F3460;border-radius:3px;cursor:nwse-resize"></i>`;
+    // ✕ quita la zona; arrastrar la caja la mueve; el cuadradito de la esquina cambia su tamaño.
+    d.querySelector('b').addEventListener('pointerdown', ev => { ev.stopPropagation(); });
+    d.querySelector('b').addEventListener('click', ev => { ev.stopPropagation(); FP.zonas.splice(i, 1); fpPintarCajas(); });
+    const arrastrar = (ev, modo) => {
+      ev.stopPropagation(); ev.preventDefault();
+      const p0 = fpPos(ev), o = { x: z.x, y: z.y, w: z.w, h: z.h };
+      const mover = e2 => {
+        const p = fpPos(e2), dx = p.x - p0.x, dy = p.y - p0.y;
+        if (modo === 'mover') { z.x = Math.max(0, Math.min(1 - z.w, o.x + dx)); z.y = Math.max(0, Math.min(1 - z.h, o.y + dy)); }
+        else { z.w = Math.max(0.01, Math.min(1 - z.x, o.w + dx)); z.h = Math.max(0.01, Math.min(1 - z.y, o.h + dy)); }
+        d.style.left = z.x * 100 + '%'; d.style.top = z.y * 100 + '%'; d.style.width = z.w * 100 + '%'; d.style.height = z.h * 100 + '%';
+      };
+      const soltar = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', soltar); z.manual = true; fpPintarCajas(); };
+      window.addEventListener('pointermove', mover); window.addEventListener('pointerup', soltar);
+    };
+    d.addEventListener('pointerdown', ev => { if (ev.target.tagName === 'B') return; arrastrar(ev, ev.target.classList.contains('fp-h') ? 'redimensionar' : 'mover'); });
     wrap.appendChild(d);
   });
 }
@@ -4489,7 +4542,7 @@ function cargarAdmin() {
         <td>
           ${u.Email!==APP.email?`<button class="btn btn-${activo?'r':'g'} btn-sm" onclick="toggleUsuario('${esc(u.Email)}')">
             ${activo?'Desactivar':'Activar'}
-          </button>`:'<span style="font-size:13px;color:var(--muted)">(tú)</span>'}
+          </button> <button class="btn btn-gh btn-sm" onclick="borrarUsuario('${esc(u.Email)}')">🗑 Borrar</button>`:'<span style="font-size:13px;color:var(--muted)">(tú)</span>'}
         </td>
       </tr>`;
     }).join('');
@@ -4505,7 +4558,8 @@ function abrirModalNuevoUsuario() {
       <div class="fg full"><label>Nombre *</label>
         <input id="nu-nom" type="text" placeholder="Nombre completo"></div>
       <div class="fg full"><label>Rol</label>
-        <select id="nu-rol"><option>Operador</option><option>Responsable</option><option>Administrador</option></select></div>
+        <select id="nu-rol"><option>Operador</option><option>Responsable</option><option>Administrador</option></select>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px">La persona recibirá un correo con su rol y la dirección de acceso.</div></div>
     </div>
   `, 'Añadir usuario', 'btn-p', () => {
     const email  = document.getElementById('nu-email').value.trim().toLowerCase();
@@ -4515,14 +4569,21 @@ function abrirModalNuevoUsuario() {
       accion:'crear', email, nombre,
       rol: document.getElementById('nu-rol').value,
       añadido_por: APP.operador
-    }, () => { toast('Usuario añadido correctamente.', 'ok'); cerrarModales(); cargarAdmin(); });
+    }, r => { toast('Usuario añadido' + (r && r.aviso ? ' y avisado por correo.' : ' (no se ha podido enviar el correo de aviso).'), 'ok'); cerrarModales(); cargarAdmin(); });
+  });
+}
+
+function borrarUsuario(email) {
+  if (APP.rol !== 'Administrador') return;
+  abrirModal('Borrar usuario', `<p style="margin-top:0">Vas a borrar a <strong>${esc(email)}</strong> de la lista de acceso. Ya no podrá entrar en ARGOS. Si solo quieres suspender su acceso, usa «Desactivar». No se puede deshacer.</p>`, 'Borrar', 'btn-r', () => {
+    gas('gestionarAcceso', { accion: 'eliminar', email, quien: APP.operador }, () => { cerrarModales(); toast('Usuario borrado.', 'ok'); cargarAdmin(); });
   });
 }
 
 function toggleUsuario(email) {
   if (APP.rol !== 'Administrador') return;
   gas('gestionarAcceso', { accion:'toggle', email }, res => {
-    toast(`Usuario ${res.activo==='Sí'?'activado':'desactivado'}.`, 'ok');
+    toast(`Usuario ${res.activo==='Sí'?'activado' + (res.aviso ? ' y avisado por correo':''):'desactivado'}.`, 'ok');
     cargarAdmin();
   });
 }
@@ -5092,6 +5153,7 @@ function renderFuentesDir(fuentes) {
         <span class="bx bx-m">${esc(f.Categoria)}</span>
         <span style="font-size:13px;color:var(--muted)">${esc(f.Ambito==='Internacional' ? ('Internacional' + (f.Pais ? ' · ' + f.Pais : '')) : (f.CCAA||f.Ambito||'Nacional'))}</span>
         <button class="btn btn-gh btn-sm" onclick="editarFuenteDir('${f.ID_Fuente}')">✏️ Editar</button>
+        <button class="btn btn-gh btn-sm" onclick="borrarFuenteDir('${f.ID_Fuente}')">🗑 Borrar</button>
         ${APP.incActivo ? `<button class="fuente-vincular ${vinculada?'fuente-vinculada':'fuente-no-vinculada'}"
           onclick="toggleVincularFuente('${f.ID_Fuente}',${vinculada})">
           ${vinculada ? '✓ Vinculada' : '+ Vincular'}
@@ -5147,6 +5209,20 @@ function copiarHandle(texto) {
   navigator.clipboard.writeText(texto).then(() => toast('Copiado: ' + texto, 'ok'));
 }
 
+function borrarFuenteDir(id) {
+  const f = _todasFuentes.find(x => x.ID_Fuente === id);
+  if (!f) { toast('No se encuentra la fuente', 'err'); return; }
+  abrirModal('Borrar fuente', `<p style="margin-top:0">Vas a borrar <strong>${esc(f.Organismo)}</strong> del directorio. También se quitará de los incidentes que la tengan vinculada. No se puede deshacer.</p>`, 'Borrar', 'btn-r', () => {
+    gas('eliminarFuente', { id_fuente: id, operador: APP.operador }, r => {
+      cerrarModales();
+      toast('Fuente borrada' + (r.desvinculada ? ' (y desvinculada de ' + r.desvinculada + ' incidente' + (r.desvinculada === 1 ? '' : 's') + ')' : ''), 'ok');
+      _todasFuentes = _todasFuentes.filter(x => x.ID_Fuente !== id); APP._bsHandles = null;
+      gas('getIncidentes', undefined, q => { APP.incs = q.data || []; });
+      filtrarFuentes();
+    });
+  });
+}
+
 function editarFuenteDir(id) {
   const f = _todasFuentes.find(x => x.ID_Fuente === id);
   if (!f) { toast('No se encuentra la fuente', 'err'); return; }
@@ -5198,12 +5274,17 @@ const _BW_TIPOS = [
 ];
 
 function abrirBuscadorWebs() {
-  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
-  const inc = APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id) || {};
+  const inc = (APP.incActivo && APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id)) || {};
+  const conInc = !!APP.incActivo;
   APP._bwSug = [];
-  abrirModal('Buscar webs oficiales del incidente', `
-    <div class="fg full"><label>Lugar</label>
-      <input id="bw-lugar" type="text" value="${esc(inc.Ubicacion || '')}" oninput="_bwRenderLinks()" placeholder="Ej. Murcia"></div>
+  abrirModal(conInc ? 'Buscar webs oficiales del incidente' : 'Buscar webs oficiales', `
+    ${conInc ? '' : '<div class="info-box" style="font-size:13px">No hay ningún incidente seleccionado: las fuentes que marques se añadirán al directorio, sin vincularlas a ningún incidente.</div>'}
+    <div class="fgr">
+    <div class="fg"><label>Localidad</label>
+      <input id="bw-lugar" type="text" value="${esc(inc.Ubicacion || '')}" oninput="_bwRenderLinks()" placeholder="Ej. Hoyos"></div>
+    <div class="fg"><label>Provincia o comunidad autónoma</label>
+      <input id="bw-prov" type="text" oninput="_bwRenderLinks()" placeholder="Ej. Cáceres"></div>
+    </div>
     <div class="hx-lab" style="margin-top:12px">1 · Búsquedas en Google (se abren en otra pestaña)</div>
     <div id="bw-links" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin-top:6px"></div>
     <div class="hx-lab" style="margin-top:16px">🦋 Cuentas en Bluesky (búsqueda de personas e instituciones)</div>
@@ -5212,12 +5293,16 @@ function abrirBuscadorWebs() {
     <div style="font-size:13px;color:var(--muted);margin:4px 0 8px">La IA propone organismos desde su conocimiento, sin consultar internet. Comprueba cada web antes de dar por buena la fuente.</div>
     <button class="btn btn-gh btn-sm" id="bw-btn-ia" onclick="_bwSugerir()">🤖 Sugerir organismos</button>
     <div id="bw-ia" style="margin-top:10px"></div>
-  `, 'Añadir y vincular las marcadas', 'btn-p', _bwAplicar);
+  `, conInc ? 'Añadir y vincular las marcadas' : 'Añadir al directorio las marcadas', 'btn-p', _bwAplicar);
   _bwRenderLinks();
 }
 
+function _bwLugar() {
+  return [document.getElementById('bw-lugar')?.value, document.getElementById('bw-prov')?.value].map(x => (x || '').trim()).filter(Boolean).join(', ');
+}
+
 function _bwRenderLinks() {
-  const lugar = (document.getElementById('bw-lugar')?.value || '').trim();
+  const lugar = _bwLugar();
   const box = document.getElementById('bw-links');
   if (!box) return;
   if (!lugar) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Escribe el lugar para ver las búsquedas.</div>'; return; }
@@ -5233,9 +5318,9 @@ function _bwRenderLinks() {
 }
 
 function _bwSugerir() {
-  const lugar = (document.getElementById('bw-lugar')?.value || '').trim();
-  if (!lugar) { toast('Escribe el lugar', 'err'); return; }
-  const inc = APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id) || {};
+  const lugar = _bwLugar();
+  if (!lugar) { toast('Escribe la localidad o la provincia', 'err'); return; }
+  const inc = (APP.incActivo && APP.incs?.find(i => i.ID_Incidente === APP.incActivo.id)) || {};
   const btn = document.getElementById('bw-btn-ia');
   btn.disabled = true; btn.innerHTML = '<div class="sp"></div> Consultando…';
   gas('sugerirFuentesOficiales', { lugar, tipo: inc.Tipo || '' }, res => {
@@ -5261,19 +5346,19 @@ function _bwSugerir() {
 function _bwAplicar() {
   const sel = [...document.querySelectorAll('.bw-chk:checked')].map(c => APP._bwSug[+c.dataset.i]).filter(Boolean);
   if (!sel.length) { toast('Marca al menos un organismo', 'err'); return; }
-  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
-  const incId = APP.incActivo.id;
+  const incId = APP.incActivo ? APP.incActivo.id : '';
   let i = 0, ok = 0;
   const fin = () => {
-    toast(ok + ' fuente(s) vinculada(s) al incidente', ok ? 'ok' : 'err');
+    toast(ok + (incId ? ' fuente(s) vinculada(s) al incidente' : ' fuente(s) añadida(s) al directorio'), ok ? 'ok' : 'err');
     cerrarModales();
     _todasFuentes = []; APP._bsHandles = null;
-    gas('getIncidentes', undefined, r => { APP.incs = r.data || []; cambiarTabFuentes(_tabFuentes); });
+    if (incId) gas('getIncidentes', undefined, r => { APP.incs = r.data || []; cambiarTabFuentes(_tabFuentes); });
+    else cambiarTabFuentes(_tabFuentes);
   };
   const sig = () => {
     if (i >= sel.length) { fin(); return; }
     const f = sel[i++];
-    const vincular = id => gas('vincularFuente', { id_incidente: incId, id_fuente: id, accion: 'vincular' }, () => { ok++; sig(); }, () => sig());
+    const vincular = id => incId ? gas('vincularFuente', { id_incidente: incId, id_fuente: id, accion: 'vincular' }, () => { ok++; sig(); }, () => sig()) : (ok++, sig());
     if (f.existente_id) vincular(f.existente_id);
     else gas('crearFuente', {
       organismo: f.organismo, ambito: f.ambito || 'Local', ccaa: f.ccaa || '', categoria: f.categoria,
@@ -7855,11 +7940,28 @@ function trEjecutar() {
   };
   paso(0);
 }
+// Convierte las observaciones («Grave: …» | «Leve: …») en una lista con lenguaje llano y qué hacer.
+function _trObsHtml(c) {
+  const obs = String(c.observaciones || '').split(' | ').map(x => x.trim()).filter(Boolean);
+  if (!obs.length) return c.veredicto === 'Verificada' ? '<div style="font-size:12px;color:var(--green);margin-top:3px">✓ Sin problemas detectados.</div>' : '';
+  const graves = obs.filter(x => /^Grave:/i.test(x)).map(x => x.replace(/^Grave:\s*/i, ''));
+  const leves = obs.filter(x => !/^Grave:/i.test(x)).map(x => x.replace(/^Leve:\s*/i, ''));
+  const li = (arr, col) => arr.map(t => `<li style="color:${col}">${esc(t)}</li>`).join('');
+  return `<div style="font-size:12px;margin-top:4px">
+    ${graves.length ? `<div style="font-weight:700;color:var(--red)">Problemas importantes (corrígelos antes de publicar):</div><ul style="margin:2px 0 4px 18px;padding:0">${li(graves, 'var(--red)')}</ul>` : ''}
+    ${leves.length ? `<div style="font-weight:700;color:var(--muted)">Detalles menores:</div><ul style="margin:2px 0 4px 18px;padding:0">${li(leves, 'var(--muted)')}</ul>` : ''}
+    <div style="color:var(--mid)">${graves.length ? 'Qué hacer: vuelve a traducir este canal o pide a una persona que conozca el idioma que lo revise. Mientras tanto, no lo publiques.' : 'Qué hacer: puedes publicarla; si el idioma es delicado, que alguien la lea antes.'}</div></div>`;
+}
+
 function trRender() {
   const box = document.getElementById('tr-res'); if (!box) return;
   const ks = TR_IDIOMAS.filter(i => TR.res[i.k]);
   if (!ks.length) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Todavía no hay traducciones de esta actualización.</div>'; return; }
-  box.innerHTML = ks.map(i => {
+  const leyenda = `<div class="info-box" style="font-size:13px;margin-top:10px"><strong>Qué significa cada sello</strong><br>
+      ✅ <strong>Verificada</strong>: la traducción de ida y vuelta coincide con el original y no hay nada que corregir.<br>
+      ⚠️ <strong>Con reservas</strong>: se entiende, pero hay detalles menores (un matiz, un emoji, una marca de formato). Léela antes de publicar.<br>
+      ⛔ <strong>No fiable</strong>: falta o cambia algo importante (una cifra, un enlace, un hashtag) o el sentido es distinto. No la publiques sin revisarla con alguien que conozca el idioma.</div>`;
+  box.innerHTML = leyenda + ks.map(i => {
     const g = TR.res[i.k]; const fiables = g.canales.filter(c => c.veredicto !== 'No fiable' && c.estado !== 'Publicado').length;
     return `<div class="card" style="padding:12px;margin-top:10px">
       <div class="fx ai g8 fw"><strong style="flex:1">${i.n}</strong>
@@ -7870,7 +7972,7 @@ function trRender() {
           <span class="bx ${TR_BADGE[c.veredicto]}" style="font-size:11px">${esc(c.veredicto)}${c.intentos > 1 ? ' · corregida' : ''}</span>
           <button class="btn btn-gh btn-sm" style="margin-left:auto" onclick="trCopiar('${i.k}','${c.canal}')">Copiar</button></div>
         <pre ${i.rtl ? 'dir="rtl"' : ''} style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:3px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;${i.rtl ? 'text-align:right' : ''}">${esc(c.texto)}</pre>
-        ${c.observaciones ? `<div style="font-size:12px;color:${c.veredicto === 'No fiable' ? 'var(--red)' : 'var(--muted)'};margin-top:3px">${esc(c.observaciones)}</div>` : ''}
+        ${_trObsHtml(c)}
         <details style="margin-top:3px"><summary style="font-size:12px;cursor:pointer;color:var(--muted)">Retrotraducción al español (repaso a ciego)</summary>
           <pre style="white-space:pre-wrap;font:13px/1.4 var(--sans);margin:3px 0 0;color:var(--mid)">${esc(c.retro)}</pre></details></div>`).join('')}
     </div>`;
