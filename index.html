@@ -1853,7 +1853,10 @@ function pintarCentralesMapa(csnRed) {
   Object.keys(plantas).forEach(nombre => {
     const p = plantas[nombre];
     const fuera = p.uds.some(u => !u.marcha);
-    const m = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#ffffff', weight: 2, fillColor: fuera ? '#eab308' : '#16a34a', fillOpacity: 0.95 });
+    const col = fuera ? '#eab308' : '#16a34a';
+    const icono = L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12], popupAnchor: [0, -12],
+      html: `<div data-color="${col}" style="width:24px;height:24px;box-sizing:border-box;border-radius:5px;background:${col};border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);color:#fff;font-size:15px;line-height:20px;text-align:center;font-weight:700">☢</div>` });
+    const m = L.marker([p.lat, p.lon], { icon: icono });
     const filas = p.uds.map(u => {
       const pe = (u.campos || []).find(c => /Potencia el/i.test(c.n));
       return `<div style="font-size:13px"><b>${esc(u.nombre)}</b>: ${esc(u.modo)}${pe ? ' · ' + esc(pe.v) + ' MWe' : ''}</div>`;
@@ -1864,8 +1867,35 @@ function pintarCentralesMapa(csnRed) {
   });
 }
 
+// ── Red REA del CSN (tasa de dosis gamma) en el mapa del panel: rombos pequeños, capa apagada por defecto ──
+var _reaUlt = [];
+var _capaRea = null;
+var REA_COL = ['#16a34a', '#84cc16', '#eab308', '#f97316', '#ef4444', '#7f1d1d'];
+function pintarReaMapa(rea) {
+  if (rea && Array.isArray(rea.estaciones)) _reaUlt = rea.estaciones;
+  if (typeof L === 'undefined' || !_mapaDash) return;
+  if (!_capaRea) {
+    _capaRea = L.layerGroup();
+    if (_ctlBoyas) _ctlBoyas.addOverlay(_capaRea, '◆ Red REA del CSN (tasa de dosis)');
+    else L.control.layers(null, { '◆ Red REA del CSN (tasa de dosis)': _capaRea }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+  }
+  _capaRea.clearLayers();
+  const fn = x => String(x).replace('.', ',');
+  _reaUlt.forEach(s => {
+    if (s.lat == null || s.lon == null) return;
+    const col = s.operativa ? REA_COL[Math.min(5, s.banda)] : '#9CA3AF';
+    const icono = L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7], popupAnchor: [0, -8],
+      html: `<div data-color="${col}" style="width:11px;height:11px;margin:1.5px;background:${col};border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);transform:rotate(45deg)"></div>` });
+    const m = L.marker([s.lat, s.lon], { icon: icono });
+    const val = s.operativa ? `<b>${fn(s.tasa)} nSv/h</b>${s.habitual != null ? ' · habitual ≈ ' + fn(s.habitual) : ''}` : 'Sin dato válido (' + esc(s.estado || 'sin estado') + ')';
+    m.bindPopup(`<div style="min-width:170px"><div style="font-weight:700;font-size:14px;color:#0F3460">◆ ${esc(s.nombre)}</div><div style="font-size:13px">${val}</div><div style="font-size:12px;color:#6B7280;margin-top:3px">Tasa de dosis gamma · REA del CSN · <a href="http://rea.csn.es/" target="_blank" rel="noopener">abrir REA →</a></div></div>`);
+    m.bindTooltip(esc(s.nombre) + (s.operativa ? ': ' + fn(s.tasa) + ' nSv/h' : ''), { direction: 'top', offset: [0, -6] });
+    m.addTo(_capaRea);
+  });
+}
+
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
@@ -1878,6 +1908,7 @@ function inicializarMapaDashboard(datosIniciales) {
   else actualizarMapaDashboard();
   pintarBoyasMapa();
   pintarCentralesMapa();
+  pintarReaMapa();
 }
 
 function actualizarMapaDashboard() {
@@ -2465,7 +2496,9 @@ function _tabsAlertas(res) {
   const aludes = res.aludes || [];
   const nAl = aludes.filter(a => a.grado >= 3).length;
   const cnuc = (res.csnRed && res.csnRed.estados) || null;
-  const nCN = cnuc ? cnuc.unidades.filter(u => u.nivel >= 1).length : 0;
+  const reaD = (res.csnRed && res.csnRed.rea) || null;
+  const nRea = reaD ? reaD.estaciones.filter(s => s.nivel >= 1).length : 0;
+  const nCN = (cnuc ? cnuc.unidades.filter(u => u.nivel >= 1).length : 0) + nRea;
   const badge = (n, cls) => n ? `<span class="at-n ${cls}">${n}</span>` : '';
   // Pestaña inicial: la primera con datos, si no AEMET
   const first = nA ? 'at' : nE ? 'et' : nB ? 'bt' : nAl ? 'alt' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : nCe ? 'cet' : nS ? 'st' : 'at';
@@ -2535,6 +2568,23 @@ function _tabsAlertas(res) {
         return `<div class="alert-card cnuc${u.marcha ? '' : ' parada'}"><div style="font-weight:600;font-size:14px">${esc(u.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(u.zona)}</span> · <span style="font-size:12px;font-weight:600">${esc(u.modo)}</span></div>${l1 ? `<div style="font-size:13px;color:var(--muted)">${l1}</div>` : ''}${l2 ? `<div style="font-size:13px;color:var(--muted)">${l2}</div>` : ''}${l3 ? `<div style="font-size:12px;color:var(--muted)">${l3}</div>` : ''}</div>`;
       }).join('') + `<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Consejo de Seguridad Nuclear, datos operativos que remiten los titulares, actualizados a diario${cnuc.fecha ? ' (datos del ' + esc(cnuc.fecha) + ')' : ''} (<a href="${esc(cnuc.url)}" target="_blank" rel="noopener" style="color:#15803d">abrir en el CSN</a>). Un modo distinto de marcha no indica por sí solo una incidencia: las paradas programadas son habituales. Ante un suceso, la referencia es el comunicado oficial del CSN. Las centrales también se ven en el mapa del panel.</div>`
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudieron consultar los estados operativos del CSN</div>';
+  // Contenido de la red REA del CSN (tasa de dosis gamma)
+  const pREA = reaD ? (() => {
+    const rs = reaD.resumen, fr = x => String(x).replace('.', ',');
+    const lista = [];
+    const ya = {};
+    const meter = s => { if (!ya[s.id] && lista.length < 14) { ya[s.id] = 1; lista.push(s); } };
+    reaD.estaciones.filter(s => s.nivel >= 1).forEach(meter);
+    reaD.estaciones.filter(s => s.operativa).sort((a, b) => b.tasa - a.tasa).slice(0, 8).forEach(meter);
+    const sinDato = reaD.estaciones.filter(s => !s.operativa);
+    const filas = lista.map(s => {
+      const col = REA_COL[Math.min(5, s.banda)];
+      return `<div style="font-size:13px;padding:1px 0"><span style="display:inline-block;width:9px;height:9px;background:${col};transform:rotate(45deg);margin-right:7px"></span>${esc(s.nombre)} · <span class="mono">${fr(s.tasa)} nSv/h</span>${s.habitual != null ? ' <span style="color:var(--muted)">(habitual ≈ ' + fr(s.habitual) + ')</span>' : ''}${s.nivel >= 1 ? ' <b>· por encima de lo habitual</b>' : ''}</div>`;
+    }).join('');
+    return `<div style="font-weight:600;font-size:14px;margin:12px 0 4px">◆ Red REA · tasa de dosis gamma</div>
+      <div class="alert-card cnuc${nRea ? ' parada' : ''}"><div style="font-size:13px;color:var(--muted);margin-bottom:4px">${rs.nOp} de ${rs.n} estaciones con dato${rs.max ? ' · máxima <span class="mono">' + fr(rs.max.tasa) + ' nSv/h</span> en ' + esc(rs.max.nombre) : ''}${rs.mediana != null ? ' · mediana <span class="mono">' + fr(rs.mediana) + ' nSv/h</span>' : ''}${nRea ? ' · <b>' + nRea + ' por encima de lo habitual</b>' : ' · ninguna por encima de lo habitual'}</div>${filas}${sinDato.length ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">Sin dato válido: ${sinDato.slice(0, 12).map(s => esc(s.nombre)).join(', ')}${sinDato.length > 12 ? ' y ' + (sinDato.length - 12) + ' más' : ''}</div>` : ''}</div>
+      <div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Red de Estaciones Automáticas (REA) del CSN, en tiempo real (<a href="${esc(reaD.url)}" target="_blank" rel="noopener" style="color:#15803d">abrir mapa REA</a>). El fondo natural cambia según la zona (granito, altitud) y sube con la lluvia, por eso ARGOS compara cada estación con su propio valor habitual (criterio de ARGOS, no del CSN): se marca cuando supera ese valor en 75 nSv/h y un 50 %. Una estación puede fallar: confirmar siempre con el CSN. Las estaciones se ven en el mapa del panel, en la capa «◆ Red REA» (apagada por defecto).</div>`;
+  })() : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar la red REA del CSN</div>';
   // Contenido boletines de aludes (AEMET)
   const pAl = aludes.length
     ? aludes.map(a => {
@@ -2554,7 +2604,7 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='et'?' active':''}" onclick="swAt(this,'at-e')">🔌 Red eléctrica${badge(nE,'alerta')}</button>
       <button class="at-tab${first==='bt'?' active':''}" onclick="swAt(this,'at-b')">🌊 Boyas${badge(nB,'alerta')}</button>
       <button class="at-tab${first==='alt'?' active':''}" onclick="swAt(this,'at-al')">🏔 Aludes${badge(nAl,'alerta')}</button>
-      <button class="at-tab" onclick="swAt(this,'at-cn')">☢️ Centrales${badge(nCN,'gris')}</button>
+      <button class="at-tab" onclick="swAt(this,'at-cn')">☢️ Red CSN${badge(nCN,'gris')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
@@ -2566,7 +2616,7 @@ function _tabsAlertas(res) {
     <div id="at-e" class="at-pane${first==='et'?' active':''}">${pE}</div>
     <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>
     <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>
-    <div id="at-cn" class="at-pane">${pCN}</div>`;
+    <div id="at-cn" class="at-pane">${pCN}${pREA}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2601,6 +2651,9 @@ function renderAlertas(data) {
     const cn = (data.csnRed && data.csnRed.estados) || null;
     if (cn) _centralesFecha = cn.fecha || '';
     try { pintarCentralesMapa(cn); } catch (_) {}
+    const rea = (data.csnRed && data.csnRed.rea) || null;
+    try { pintarReaMapa(rea); } catch (_) {}
+    const nReaEl = rea ? rea.estaciones.filter(s => s.nivel >= 1).length : 0;
     const cnTot = cn ? cn.unidades.length : 0, cnFuera = cn ? cn.unidades.filter(u => u.nivel >= 1).length : 0;
     const alMax = al.reduce((m, a) => Math.max(m, a.grado || 0), 0);
     ds.innerHTML =
@@ -2614,7 +2667,7 @@ function renderAlertas(data) {
       `<button class="ds-chip${enAlerta?' warn':(en&&en.estado==='ok'?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[7],'at-e')">🔌 ${enAlerta?(en.estado==='critico'?'Demanda: caída brusca':'Demanda anómala'):(en&&en.estado==='ok'?'Red eléctrica OK':'Red eléctrica s/d')}</button>` +
       `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' en nivel '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>` +
       `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>` +
-      `<button class="ds-chip${cnFuera?' info-b':(cnTot?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'Centrales s/d'}</button>`;
+      `<button class="ds-chip${(cnFuera||nReaEl)?' info-b':((cnTot||rea)?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${(cnTot||rea)?[cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'', rea?(nReaEl?nReaEl+' estación'+(nReaEl>1?'es':'')+' REA elevada'+(nReaEl>1?'s':''):'REA normal'):''].filter(Boolean).join(' · '):'Red CSN s/d'}</button>`;
   }
 }
 
