@@ -392,7 +392,8 @@ body.gas-lento #gas-pill{display:flex}
 .mp-mapbox{position:relative;border:1px solid var(--border);border-radius:var(--rl);overflow:hidden}
 #mapa-inc{position:absolute;inset:0}
 .mp-cursor{position:absolute;left:8px;bottom:8px;z-index:1000;background:rgba(255,255,255,.9);font:12px var(--mono);padding:2px 6px;border-radius:4px;pointer-events:none}
-.mp-tt{background:rgba(255,255,255,.92);border:1px solid #94A3B8;font-size:12px;font-weight:600;padding:1px 5px;box-shadow:none}
+.mp-tt{background:rgba(255,255,255,.92);border:1px solid #94A3B8;font-size:12px!important;line-height:1.3;font-weight:600;padding:1px 5px;box-shadow:none;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.mp-sin-etq .mp-tt{display:none!important}
 @media(max-width:1000px){.mp-wrap{grid-template-columns:1fr;height:auto}.mp-mapbox{height:65vh}}
 #mapa-dashboard{height:calc(100vh - 300px);min-height:420px;border-radius:var(--rl);overflow:hidden;border:1px solid var(--border)}
 #mapa-mini{height:280px;border-radius:var(--r);overflow:hidden;border:1.5px solid var(--border);margin-top:8px}
@@ -426,8 +427,8 @@ body.gas-lento #gas-pill{display:flex}
 
 /* ── v3: INTELIGENCIA (Almirantazgo) ── */
 .alm-badge{display:inline-flex;align-items:center;justify-content:center;
-  width:36px;height:36px;border-radius:8px;font-family:var(--mono);font-weight:800;
-  font-size:16px;flex-shrink:0}
+  min-width:54px;height:46px;padding:0 6px;border-radius:10px;font-family:var(--mono);font-weight:800;
+  font-size:24px;letter-spacing:.5px;flex-shrink:0}
 .alm-A{background:#D1FAE5;color:#065F46} .alm-B{background:#ECFDF5;color:#047857}
 .alm-C{background:#FEF3C7;color:#92400E} .alm-D{background:#FEF9C3;color:#713F12}
 .alm-E{background:#FEE2E2;color:#991B1B} .alm-F{background:#F3F4F6;color:#4B5563}
@@ -1196,7 +1197,7 @@ body.gas-lento #gas-pill{display:flex}
     <div class="sh">
       <div class="sh-title">Fuentes oficiales</div>
       <div class="fx ai g8">
-        <button class="btn btn-gh" onclick="document.getElementById('csv-fuentes-input').click()">⬆ Importar CSV</button>
+        <button class="btn btn-gh" onclick="document.getElementById('csv-fuentes-input').click()">⬇ Importar CSV</button>
         <input type="file" id="csv-fuentes-input" accept=".csv,text/csv" style="display:none" onchange="importarFuentesCSV(this)">
         <button class="btn btn-gh" onclick="abrirBuscadorWebs()">🔎 Buscar webs oficiales</button>
         <button class="btn btn-p" onclick="abrirModalNuevaFuente()">+ Añadir fuente</button>
@@ -1302,10 +1303,10 @@ body.gas-lento #gas-pill{display:flex}
       <div class="sh-title">Mapa del incidente <span id="mp-titulo" style="font-weight:400;color:var(--muted);font-size:15px;margin-left:8px"></span></div>
       <div class="fx ai g8 fw">
         <button class="btn btn-gh" onclick="mpAbrirConversor()">🧭 Conversor de coordenadas</button>
-        <button class="btn btn-gh" onclick="mpImportar()">⬆ Importar KML / GeoJSON</button>
-        <button class="btn btn-gh" onclick="mpExportarKML()">⬇ KML</button>
-        <button class="btn btn-gh" onclick="mpExportarKML(true)">💬 KML a Slack</button>
-        <button class="btn btn-gh" onclick="mpExportarGeoJSON()">⬇ GeoJSON</button>
+        <button class="btn btn-gh" onclick="mpImportar()">⬇ Importar KML / GeoJSON</button>
+        <button class="btn btn-gh" onclick="mpExportarKML()">⬆ Exportar KML</button>
+        <button class="btn btn-gh" onclick="mpExportarKML(true)">💬 Enviar KML a Slack</button>
+        <button class="btn btn-gh" onclick="mpExportarGeoJSON()">⬆ Exportar GeoJSON</button>
         <button class="btn btn-gh" onclick="mpGuiaExportar()">❓ My Maps / CNIG</button>
       </div>
     </div>
@@ -1741,17 +1742,20 @@ let _mapaMiniMarker = null;
 function crearMarcadorSVG(tipo, gravedad) {
   const cfg   = getTipoConfig(tipo);
   const color = cfg.color;
-  const sizes = { 'Nivel 3': 36, 'Nivel 2': 32, 'Nivel 1': 28, 'Nivel 0': 24,
-                  Extremo: 36, Alto: 32, Medio: 28, Bajo: 26 };
-  const sz    = sizes[gravedad] || 28;
+  const sizes = { 'Nivel 3': 44, 'Nivel 2': 40, 'Nivel 1': 36, 'Nivel 0': 32,
+                  Extremo: 44, Alto: 40, Medio: 36, Bajo: 32 };
+  const sz    = sizes[gravedad] || 36;
   const ringColors = { 'Nivel 3': '#ef4444', 'Nivel 2': '#ea580c', 'Nivel 1': '#f59e0b', 'Nivel 0': '#10b981',
                        Extremo: '#ef4444', Alto: '#f59e0b', Medio: '#3b82f6', Bajo: '#10b981' };
   const ring  = ringColors[gravedad] || '#64748b';
-  const svgHtml = `<div class="inc-marker" style="background:${color};width:${sz}px;height:${sz}px;border-color:${ring}">
-    <svg viewBox="0 0 24 24" width="${sz*0.55}" height="${sz*0.55}" style="pointer-events:none">
+  // Código corto del tipo (IIFF, METEO, TPC3…): distingue los tipos que comparten dibujo.
+  const cod = String(tipo || '').split(' — ')[0].replace(/\s*\(.*$/, '').trim().slice(0, 9);
+  const chip = cod && cod.length <= 9 && TIPO_ICONO[cod] ? `<div style="position:absolute;left:50%;top:${sz + 2}px;transform:translateX(-50%);background:#fff;color:#0F3460;border:1px solid ${color};border-radius:4px;font:700 10px/1.2 Inter,sans-serif;padding:0 4px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3)">${esc(cod)}</div>` : '';
+  const svgHtml = `<div style="position:relative;width:${sz}px;height:${sz}px"><div class="inc-marker" style="background:${color};width:${sz}px;height:${sz}px;border-width:3px;border-color:${ring}">
+    <svg viewBox="0 0 24 24" width="${sz*0.7}" height="${sz*0.7}" style="pointer-events:none">
       ${cfg.svg}
     </svg>
-  </div>`;
+  </div>${chip}</div>`;
   return L.divIcon({ html: svgHtml, className: '', iconSize: [sz, sz], iconAnchor: [sz/2, sz/2], popupAnchor: [0, -sz/2] });
 }
 
@@ -1923,6 +1927,9 @@ async function geocodificar() {
       const lonEl = document.getElementById('i-lon');
       if (latEl) latEl.value = lat;
       if (lonEl) lonEl.value = lon;
+      actualizarCoordsMini(lat, lon);   // coloca el marcador y centra el mapa de este formulario
+      const res = document.getElementById('i-geo-res');
+      if (res) res.innerHTML = '✓ Encontrado: <strong>' + esc(lugar) + '</strong>. Comprueba en el mapa que es el sitio correcto; si no, pincha en el punto exacto.';
       toast('📍 ' + lat + ', ' + lon + ' — ' + lugar, 'ok');
     } else {
       toast('No se encontró en España/Portugal/Francia. Introduce las coordenadas manualmente.', 'info');
@@ -2919,6 +2926,7 @@ function abrirModalNuevoInc() {
           <input id="i-lon" type="text" placeholder="Longitud" style="flex:1;font-family:var(--mono);font-size:14px">
         </div>
         <div id="mapa-mini"></div>
+        <div id="i-geo-res" style="font-size:13px;color:var(--green);margin-top:4px"></div>
         <div style="font-size:12px;color:var(--muted);margin-top:3px">💡 Pincha en el mapa para fijar la ubicación exacta</div>
       </div>
       <div class="fg full"><label>Situación inicial</label>
@@ -6201,7 +6209,7 @@ function cargarMapaInc() {
   if (!APP.incActivo) { banner.style.display = 'block'; panel.style.display = 'none'; return; }
   banner.style.display = 'none'; panel.style.display = 'block';
   document.getElementById('mp-titulo').textContent = APP.incActivo.nombre || APP.incActivo.id || '';
-  if (MP.incId !== APP.incActivo.id) { MP.incId = APP.incActivo.id; MP.centrado = false; MP.datos = []; mpCancelar(); }
+  if (MP.incId !== APP.incActivo.id) { MP.incId = APP.incActivo.id; MP.centrado = false; MP.datos = []; mpCancelar(); if (MP.conv) MP.conv.clearLayers(); }
   setTimeout(() => {
     mpIniciarMapa();
     MP.map.invalidateSize();
@@ -6218,12 +6226,25 @@ function mpIniciarMapa() {
   const osm2 = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 });
   const sea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { attribution: '© OpenSeaMap', maxZoom: 18 });
   MP.map = L.map('mapa-inc', { zoomControl: true, scrollWheelZoom: true, layers: [osm] }).setView([40.4, -3.7], 6);
-  L.control.layers({ 'Calle': osm, 'Satélite': sat, 'Náutica (OpenSeaMap)': L.layerGroup([osm2, sea]) }, null, { position: 'topright' }).addTo(MP.map);
+  MP.ctlCapas = L.control.layers({ 'Calle': osm, 'Satélite': sat, 'Náutica (OpenSeaMap)': L.layerGroup([osm2, sea]) }, null, { position: 'topright', collapsed: false }).addTo(MP.map);
   L.control.scale({ metric: true, imperial: false }).addTo(MP.map);
   MP.grupo = L.layerGroup().addTo(MP.map);
+  MP.g = { posicion: L.layerGroup().addTo(MP.map), punto: L.layerGroup().addTo(MP.map), circulo: L.layerGroup().addTo(MP.map), poligono: L.layerGroup().addTo(MP.map), linea: L.layerGroup().addTo(MP.map), recorrido: L.layerGroup().addTo(MP.map) };
+  MP.conv = L.layerGroup().addTo(MP.map);
+  const _etqCtl = L.layerGroup();
+  MP.ctlCapas.addOverlay(MP.g.posicion, '📍 Posición actual');
+  MP.ctlCapas.addOverlay(MP.g.punto, '🔹 Puntos');
+  MP.ctlCapas.addOverlay(MP.g.circulo, '⭕ Círculos');
+  MP.ctlCapas.addOverlay(MP.g.poligono, '⬠ Polígonos');
+  MP.ctlCapas.addOverlay(MP.g.linea, '〰 Líneas');
+  MP.ctlCapas.addOverlay(MP.g.recorrido, '🧭 Recorrido');
+  MP.ctlCapas.addOverlay(_etqCtl, '🏷 Etiquetas');
+  _etqCtl.addTo(MP.map);
+  _etqCtl.on('add', () => document.getElementById('mapa-inc').classList.remove('mp-sin-etq'));
+  _etqCtl.on('remove', () => document.getElementById('mapa-inc').classList.add('mp-sin-etq'));
   MP.tmp = L.layerGroup().addTo(MP.map);
   MP.map.on('click', e => mpClickMapa(e.latlng));
-  MP.map.on('zoomend', mpEtiquetas);
+  MP.map.on('zoomend moveend', mpEtiquetas);
   MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
 }
 
@@ -6263,15 +6284,16 @@ function _mpPopup(e) {
 
 function mpRender() {
   if (!MP.map) return;
-  MP.grupo.clearLayers();
+  MP.grupo.clearLayers(); Object.values(MP.g).forEach(g => g.clearLayers());
   MP.etq = [];
+  const inter = !MP.borr;   // mientras se dibuja, las figuras guardadas no capturan el clic
   const bounds = [];
   const pf = _mpPosFicha(), inc = _mpInc();
   if (pf) {
-    L.marker(pf, { icon: (typeof crearMarcadorSVG === 'function' ? crearMarcadorSVG(inc.Tipo, inc.Gravedad) : undefined), zIndexOffset: 1000 })
+    const mkPf = L.marker(pf, { interactive: inter, icon: (typeof crearMarcadorSVG === 'function' ? crearMarcadorSVG(inc.Tipo, inc.Gravedad) : undefined), zIndexOffset: 1000 })
       .bindPopup(`<b>${esc(inc.Nombre || '')}</b><br>Posición actual registrada en la ficha del incidente.<br><span style="font-family:monospace;font-size:12px">${GEO.formatos(pf[0], pf[1]).decimal}<br>${GEO.formatos(pf[0], pf[1]).utm}</span>`)
-      .bindTooltip('Posición actual', { permanent: true, direction: 'bottom', offset: [0, 4], className: 'mp-tt' }).addTo(MP.grupo);
-    MP.etq.push({ capa: MP.grupo.getLayers().slice(-1)[0], tipo: 'punto' });
+      .bindTooltip('Posición actual', { permanent: true, direction: 'bottom', offset: [0, 4], className: 'mp-tt' }).addTo(MP.g.posicion);
+    MP.etq.push({ capa: mkPf, tipo: 'punto' });
     bounds.push(pf);
   }
   const visibles = MP.datos.filter(e => e.estado !== 'Retirado' || MP.verRetirados);
@@ -6283,33 +6305,33 @@ function mpRender() {
     let capa = null;
     if (e.clase === 'punto') {
       const p = [e.geo.lat, e.geo.lon]; bounds.push(p);
-      capa = L.marker(p, { icon: _mpIcono(e.categoria, col, numero[e.id] !== undefined ? numero[e.id] : undefined, ret) });
+      capa = L.marker(p, { interactive: inter, icon: _mpIcono(e.categoria, col, numero[e.id] !== undefined ? numero[e.id] : undefined, ret) });
       capa.bindTooltip(e.nombre, { permanent: !ret, direction: 'right', offset: [14, 0], className: 'mp-tt' });
     } else if (e.clase === 'circulo') {
       const p = [e.geo.lat, e.geo.lon]; bounds.push(p);
-      capa = L.circle(p, { radius: e.radio_m, color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
+      capa = L.circle(p, { interactive: inter, radius: e.radio_m, color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
       capa.bindTooltip(`${e.nombre} · radio ${GEO.fmtDist(e.radio_m)}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
       bounds.push(...[0, 90, 180, 270].map(b => GEO.destino(p[0], p[1], e.radio_m, b)));
     } else if (e.clase === 'poligono') {
-      capa = L.polygon(e.geo.coords, { color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
+      capa = L.polygon(e.geo.coords, { interactive: inter, color: col, weight: 2, fillOpacity: ret ? .05 : .15, dashArray: ret ? '6 6' : null });
       capa.bindTooltip(`${e.nombre} · ${GEO.fmtArea(GEO.areaPoligono(e.geo.coords))}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
       bounds.push(...e.geo.coords);
     } else if (e.clase === 'linea') {
-      capa = L.polyline(e.geo.coords, { color: col, weight: 4, dashArray: ret ? '6 6' : null });
+      capa = L.polyline(e.geo.coords, { interactive: inter, color: col, weight: 4, dashArray: ret ? '6 6' : null });
       let l = 0; for (let i = 1; i < e.geo.coords.length; i++) l += GEO.distancia(e.geo.coords[i - 1], e.geo.coords[i]);
       capa.bindTooltip(`${e.nombre} · ${GEO.fmtDist(l)}`, { permanent: !ret, direction: 'center', className: 'mp-tt' });
       bounds.push(...e.geo.coords);
     }
-    if (capa) { capa.bindPopup(_mpPopup(e)); capa.addTo(MP.grupo); if (!ret) MP.etq.push({ capa, tipo: e.clase, radio: e.radio_m }); }
+    if (capa) { if (inter) capa.bindPopup(_mpPopup(e)); capa.addTo(MP.g[e.clase]); if (!ret) MP.etq.push({ capa, tipo: e.clase, radio: e.radio_m }); }
   });
 
   if (rec.length >= 2) {
     const ptsRec = rec.map(e => [e.geo.lat, e.geo.lon]);
     let total = 0; for (let i = 1; i < ptsRec.length; i++) total += GEO.distancia(ptsRec[i - 1], ptsRec[i]);
-    L.polyline(ptsRec, { color: '#475569', weight: 3, dashArray: '8 8', opacity: .9 })
+    L.polyline(ptsRec, { interactive: inter, color: '#475569', weight: 3, dashArray: '8 8', opacity: .9 })
       .bindTooltip('Recorrido · ' + GEO.fmtDist(total), { sticky: true, className: 'mp-tt' })
       .bindPopup('<b>Recorrido del incidente</b><br>' + rec.map((e, i) => `${i + 1}. ${esc(e.nombre)} (${esc(e.categoria)}) · ${esc(_mpFechaLegible(e.fecha_hecho))}` + (i ? ` · +${GEO.fmtDist(GEO.distancia(ptsRec[i - 1], ptsRec[i]))}` : '')).join('<br>') + '<br><b>Distancia total: ' + GEO.fmtDist(total) + '</b>')
-      .addTo(MP.grupo);
+      .addTo(MP.g.recorrido);
   }
   mpEtiquetas();
   if (!MP.centrado && bounds.length) {
@@ -6329,6 +6351,13 @@ function mpEtiquetas() {
     else if (x.tipo === 'circulo') { const c = x.capa.getLatLng(); const mpp = 40075016.686 * Math.cos(c.lat * Math.PI / 180) / (256 * Math.pow(2, z)); ver = (x.radio / mpp) > 40; }
     else { const b = x.capa.getBounds(); const a = MP.map.latLngToContainerPoint(b.getNorthWest()), d = MP.map.latLngToContainerPoint(b.getSouthEast()); ver = Math.max(Math.abs(d.x - a.x), Math.abs(d.y - a.y)) > (x.tipo === 'linea' ? 120 : 90); }
     el.style.display = ver ? '' : 'none';
+  });
+  // Anti-solape: si dos etiquetas se pisan, se queda la primera y la otra se oculta (sigue visible al pasar el ratón por la figura).
+  const ocupadas = [];
+  MP.etq.forEach(x => {
+    const t = x.capa.getTooltip && x.capa.getTooltip(); const el = t && t.getElement && t.getElement(); if (!el || el.style.display === 'none') return;
+    const r = el.getBoundingClientRect();
+    if (ocupadas.some(o => r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top)) el.style.display = 'none'; else ocupadas.push(r);
   });
 }
 
@@ -6369,6 +6398,7 @@ function mpNuevo(clase) {
   if (_mpCerrado()) { toast('El incidente está cerrado: el mapa es de solo lectura', 'err'); return; }
   mpCancelar();
   MP.borr = { clase, pt: null, vertices: [], id: null };
+  mpRender();
   mpFormulario({ categoria: MP_CAT[clase][0] });
 }
 
@@ -6377,6 +6407,7 @@ function mpEditar(id) {
   mpCancelar();
   MP.map.closePopup();
   MP.borr = { clase: e.clase, id: e.id, pt: (e.clase === 'punto' || e.clase === 'circulo') ? [e.geo.lat, e.geo.lon] : null, vertices: (e.geo.coords || []).map(p => p.slice()) };
+  mpRender();
   mpFormulario(e);
   mpPreview();
 }
@@ -6395,8 +6426,8 @@ function mpFormulario(e) {
       <div style="font-weight:700;margin-bottom:6px">${nueva ? 'Nuevo' : 'Editar'}: ${MP_NOMBRE_CLASE[clase]}</div>
       <div class="fg"><label>Categoría</label><select id="mp-cat" onchange="mpCatCambia()">${cats.map(c => `<option${c === (e.categoria || cats[0]) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div class="fg"><label>Nombre *</label><input id="mp-nombre" type="text" maxlength="150" value="${esc(e.nombre || '')}" placeholder="${esPunto ? 'Ej. Posición 10:30 · Med Emre' : esCirc ? 'Ej. Zona de alerta 5 km' : 'Nombre'}"></div>
-      ${esCirc ? `<div class="fg"><label>Radio *</label><div class="fx g8"><input id="mp-radio" type="number" min="0" step="any" value="${rVal}" style="flex:1" oninput="mpPreview()">
-        <select id="mp-runi" onchange="mpPreview()"><option${rUni === 'm' ? ' selected' : ''}>m</option><option${rUni === 'km' ? ' selected' : ''}>km</option></select></div>
+      ${esCirc ? `<div class="fg"><label>Radio *</label><div class="fx g8"><input id="mp-radio" type="number" min="0" step="any" value="${rVal}" style="flex:1;min-width:120px;font-size:16px;font-weight:600;padding:8px 10px" oninput="mpPreview()">
+        <select id="mp-runi" style="font-size:16px;padding:8px" onchange="mpPreview()"><option${rUni === 'm' ? ' selected' : ''}>m</option><option${rUni === 'km' ? ' selected' : ''}>km</option></select></div>
         <div id="mp-radio-info" style="font-size:13px;color:var(--secondary);margin-top:3px"></div></div>` : ''}
       <div class="fg"><label>Fecha y hora${esPunto ? ' <span style="font-weight:400;color:var(--muted)">(obligatoria en posición, origen y destino)</span>' : ' (opcional)'}</label>
         <input id="mp-fecha" type="datetime-local" value="${esc(e.fecha_hecho || (nueva && esPunto ? ahora : ''))}"></div>
@@ -6421,8 +6452,10 @@ function mpCatCambia() {
 }
 
 function mpCancelar() {
+  const estabaDibujando = !!MP.borr;
   MP.borr = null; MP.coordTemp = null;
   if (MP.tmp) MP.tmp.clearLayers();
+  if (estabaDibujando && MP.map) mpRender();
   const f = document.getElementById('mp-form'); if (f) f.innerHTML = '';
 }
 
@@ -6607,14 +6640,27 @@ function mpConvertir() {
       <button class="btn btn-gh btn-sm" onclick="mpVerConversion()">Ver en el mapa del incidente</button></div>`;
 }
 
+function mpQuitarConversion() { if (MP.conv) MP.conv.clearLayers(); if (MP.map) MP.map.closePopup(); }
+function mpGuardarConversion() {
+  if (!APP._cv) return;
+  const p = [APP._cv.lat, APP._cv.lon];
+  mpQuitarConversion();
+  mpNuevo('punto');
+  if (MP.borr) { MP.borr.pt = p; mpPreview(); }
+}
+
 function mpVerConversion() {
   if (!APP._cv) return;
   if (!APP.incActivo) { toast('Selecciona un incidente para verlo en su mapa', 'err'); return; }
   cerrarModales(); irA('mapa');
   setTimeout(() => {
     if (!MP.map) return;
-    MP.tmp.clearLayers();
-    L.marker([APP._cv.lat, APP._cv.lon], { icon: _mpIcono('Otro', '#F59E0B', '?') }).bindTooltip('Punto convertido (no guardado)', { permanent: true, direction: 'right', offset: [14, 0], className: 'mp-tt' }).addTo(MP.tmp);
+    MP.conv.clearLayers();
+    const f = GEO.formatos(APP._cv.lat, APP._cv.lon);
+    L.marker([APP._cv.lat, APP._cv.lon], { icon: _mpIcono('Otro', '#F59E0B', '?') })
+      .bindTooltip('Punto convertido (no guardado)', { permanent: true, direction: 'right', offset: [14, 0], className: 'mp-tt' })
+      .bindPopup(`<div style="min-width:210px"><div style="font-weight:700;color:#0F3460">Punto convertido</div><div style="font-size:12px;color:#4A5568">No está guardado en el mapa del incidente.</div><div style="font-size:12px;font-family:monospace;margin-top:4px">${f.decimal}<br>UTM ${f.utm}</div><div style="display:flex;gap:6px;margin-top:6px"><button onclick="mpGuardarConversion()" style="flex:1;padding:3px;cursor:pointer">💾 Guardar como punto</button><button onclick="mpQuitarConversion()" style="flex:1;padding:3px;cursor:pointer">✕ Quitar</button></div></div>`)
+      .addTo(MP.conv).openPopup();
     MP.map.setView([APP._cv.lat, APP._cv.lon], 13);
   }, 400);
 }
@@ -6680,7 +6726,7 @@ function mpExportarGeoJSON() {
 function mpGuiaExportar() {
   abrirModal('Llevar el mapa a My Maps o al visor del CNIG', `
     <div style="font-size:14px;line-height:1.55">
-      <p>Descarga primero el <strong>KML</strong> con el botón «⬇ KML». Los círculos se exportan como polígonos de 72 lados y el radio queda en el nombre.</p>
+      <p>Descarga primero el <strong>KML</strong> con el botón «⬆ Exportar KML». Los círculos se exportan como polígonos de 72 lados y el radio queda en el nombre.</p>
       <div class="hx-lab" style="margin-top:10px">Google My Maps (para imprimir o compartir)</div>
       <ol style="margin:4px 0 8px 20px"><li>Entra en <strong>mymaps.google.com</strong> y crea un mapa nuevo.</li><li>En la capa, pulsa <strong>Importar</strong> y sube el archivo .kml (My Maps admite KML de hasta 5 MB).</li><li>Para imprimir, abre el menú del mapa y elige <strong>Imprimir mapa</strong>.</li></ol>
       <div class="hx-lab" style="margin-top:10px">Visor Iberpix (IGN / CNIG)</div>
@@ -7211,7 +7257,7 @@ function subirTextoSlack(base, texto, comentario, ext, mime, opc) {
   estado('<div class="sp" style="display:inline-block;vertical-align:middle"></div> Subiendo ' + esc(nombre) + ' a Slack…');
   gas('subirArchivoSlack', { id_incidente: idInc, nombre, contenido: texto, mime: mime || 'text/plain', comentario, operador: APP.operador },
     () => { toast('✓ ' + nombre + ' guardado en Slack', 'ok'); estado('<span style="color:var(--green)">✓ Guardado en Slack a las ' + new Date().toTimeString().slice(0, 5) + ': ' + esc(nombre) + '</span>'); },
-    e => estado('<span style="color:var(--red)">✕ No se ha guardado en Slack: ' + esc((e && e.error) || 'error desconocido') + '</span>'), 60000);
+    e => { const m = (e && e.error) || 'error desconocido'; const msg = /missing_scope/.test(m) ? 'Slack no deja subir archivos: falta el permiso «files:write» en la app de Slack.' : m; toast('✕ ' + msg, 'err'); estado('<span style="color:var(--red)">✕ No se ha guardado en Slack: ' + esc(msg) + '</span>'); }, 60000);
 }
 function informeSlackAhora() {
   if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
