@@ -3489,7 +3489,7 @@ function marcarDesmentidoPublicado(idNarrativa) {
 
 function generarDesmentido(idNarrativa) {
   abrirModal('Generar desmentido', `
-    <p>Se generarán borradores de corrección (X, Bluesky, Telegram, WhatsApp) usando la técnica de pre-impugnación.</p>
+    <p>Se generarán borradores de corrección para X, Bluesky, Telegram, WhatsApp y Facebook con la técnica de pre-impugnación. Solo afirmarán lo que ya esté publicado como dato oficial en el incidente.</p>
     <p style="margin-top:8px;font-size:14px;color:var(--muted)">La corrección se guardará en la narrativa y podrás copiarla para publicar manualmente.</p>
   `, 'Generar desmentido', 'btn-r', () => {
     cerrarModales();
@@ -3499,12 +3499,16 @@ function generarDesmentido(idNarrativa) {
       const d = res.drafts || {};
       const titulo = res.titulo || '';
       APP._desm = { id: idNarrativa, drafts: d, titulo };
+      const avisos = (res.advertencias || []).map(a => `<div class="warn-box" style="margin-bottom:8px">${esc(a)}</div>`).join('');
       abrirModal('Borradores de desmentido', `
+        ${avisos}
+        <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Título: <strong>${esc(titulo)}</strong></div>
         <div class="ch-tabs">
           <button class="cht active" onclick="cambiarDesmentido('x',this)">𝕏 Twitter</button>
           <button class="cht" onclick="cambiarDesmentido('bluesky',this)">🦋 Bluesky</button>
           <button class="cht" onclick="cambiarDesmentido('telegram',this)">✈ Telegram</button>
           <button class="cht" onclick="cambiarDesmentido('whatsapp',this)">💬 WhatsApp</button>
+          <button class="cht" onclick="cambiarDesmentido('facebook',this)">📘 Facebook</button>
         </div>
         <div id="desm-txt" class="draft-box">${esc(d.x?.contenido||'Sin contenido')}</div>
         <div class="fx g8" style="margin-top:10px">
@@ -3537,6 +3541,7 @@ function enviarDesmentidoAComunicacion() {
     draft_bluesky:  drafts.bluesky?.contenido || '',
     draft_telegram: drafts.telegram?.contenido || '',
     draft_whatsapp: drafts.whatsapp?.contenido || '',
+    draft_facebook: drafts.facebook?.contenido || '',
     operador:     APP.operador
   }, () => {
     if (btn) { btn.style.display = 'block'; }
