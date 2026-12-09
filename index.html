@@ -2650,7 +2650,7 @@ function renderInc(list) {
           <button class="btn btn-gh btn-sm" onclick='verEditarInc(${JSON.stringify(o)})'>Ver / Editar</button>
           <button class="btn btn-gh btn-sm" onclick='seleccionarIncTrabajo(${JSON.stringify(o)})'>Trabajar</button>
           ${APP.rol === 'Administrador' ? `<button class="btn btn-gh btn-sm" style="color:var(--red)" onclick="confirmarBorrado('${o.ID_Incidente}','${(o.Nombre||'').replace(/'/g,"\\'")}')">Borrar</button>` : ''}
-          ${abierto?`<button class="btn btn-r btn-sm" onclick="confirmarCierre('${o.ID_Incidente}','${(o.Nombre||'').replace(/'/g,"\\'")}')">Cerrar</button>`:''}
+          ${abierto?`<button class="btn btn-r btn-sm" onclick="confirmarCierre('${o.ID_Incidente}','${(o.Nombre||'').replace(/'/g,"\\'")}')">Cerrar</button>`:(o.Estado==='Cerrado' && APP.rol!=='Operador'?`<button class="btn btn-gh btn-sm" onclick="confirmarReapertura('${o.ID_Incidente}','${(o.Nombre||'').replace(/'/g,"\\'")}')">↩ Reabrir</button>`:'')}
         </div>
       </td>
     </tr>`;
@@ -2883,6 +2883,20 @@ function seleccionarIncTrabajo(inc) {
   toast(`Incidente activo: ${inc.Nombre}`, 'ok');
 }
 
+function confirmarReapertura(id, nombre) {
+  abrirModal('Reabrir incidente', `
+    <p style="margin-top:0">Vas a reabrir <strong>${esc(nombre)}</strong>. Volverá a estado «Activo» y la reapertura quedará anotada en la traza, con tu nombre y el motivo.</p>
+    <div class="fg full"><label>Motivo *</label><input id="ra-motivo" type="text" placeholder="Ej. Cerrado por error; el incendio se reactiva"></div>
+  `, 'Reabrir', 'btn-p', () => {
+    const motivo = document.getElementById('ra-motivo').value.trim();
+    if (!motivo) { toast('Indica el motivo', 'err'); return; }
+    gas('reabrirIncidente', { id, motivo, operador: APP.operador }, res => {
+      cerrarModales(); toast('Incidente reabierto · ' + (res.nombre || id), 'ok');
+      cargarIncidentes(); cargarDashboard();
+    });
+  });
+}
+
 function confirmarCierre(id, nombre) {
   abrirModal('Cerrar incidente', `
     <p>¿Seguro que quieres cerrar <strong>${nombre}</strong>?</p>
@@ -3022,6 +3036,13 @@ function cambiarTabAct(tab) {
   }
 }
 
+// Abre una actualización ya publicada en la pantalla de trabajo (textos por red, edición, traducciones).
+function abrirActDesdeHistorial(id) {
+  cambiarTabAct('nueva');
+  selActualizacion(id);
+  setTimeout(() => { const p = document.getElementById('act-panel-nueva'); if (p && p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+}
+
 function renderHistorial(acts) {
   // Comparación robusta: trim + lowercase por si hay variaciones en el Sheet
   const publicadas = acts.filter(a => (a.Estado || '').trim().toLowerCase() === 'publicado');
@@ -3075,7 +3096,7 @@ function renderHistorial(acts) {
         <span class="pub-toggle" style="margin-left:8px;font-size:13px;color:var(--muted);flex-shrink:0">▶</span>
       </div>
       <div id="${uid}" style="display:none;padding:0 14px 14px">
-        <div style="font-size:13px;color:var(--mid);margin-bottom:8px">${autoriaLinea(a)} <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button></div>
+        <div style="font-size:13px;color:var(--mid);margin-bottom:8px">${autoriaLinea(a)} <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button> <button class="btn btn-p btn-sm" style="margin-left:6px" onclick="abrirActDesdeHistorial('${a.ID_Actualizacion}')" title="Abre esta actualización en la pantalla de trabajo: textos, ediciones, traducciones y foto">↗ Abrir</button></div>
         ${fotosHtml ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${fotosHtml}</div>` : ''}
         ${bloques ||
           '<div style="font-size:14px;color:var(--muted);padding:8px 0">Esta publicación fue marcada sin borradores guardados.</div>'}
@@ -6675,8 +6696,10 @@ function mpRetirar(id) {
 }
 
 function mpRestaurar(id) {
+  const rest = MP.datos.find(x => x.id === id);
+  const repetido = rest && _mpActivos().find(e => e.id !== id && _mpMismo(rest, e));
   gas('restaurarElementoMapa', { id_elemento: id, operador: APP.operador }, () => {
-    toast('Restaurado', 'ok');
+    toast(repetido ? 'Restaurado. Aviso: ya hay en el mapa otro elemento igual («' + repetido.nombre + '»); quedan repetidos y puedes retirar uno' : 'Restaurado', repetido ? 'info' : 'ok');
     gas('getElementosMapa', APP.incActivo.id, r => { MP.datos = r.data || []; mpRender(); mpLista(); });
   });
 }
@@ -6955,9 +6978,31 @@ function mpiPintar(extra) {
 }
 function mpiTodos(v) { MPI.items.forEach(x => { if (!x.error) x.sel = v; }); mpiPintar(); }
 
-function mpiGuardar() {
+// ¿Dos elementos del mapa son el mismo? Misma clase, mismo nombre y primer punto a menos de 5 m.
+function _mpMismo(a, b) {
+  if (a.clase !== b.clase || String(a.nombre || '').trim().toLowerCase() !== String(b.nombre || '').trim().toLowerCase()) return false;
+  const p = x => x.clase === 'punto' || x.clase === 'circulo' ? [x.geo.lat, x.geo.lon] : (x.geo.coords || x.coords || [])[0];
+  const pa = p(a), pb = p(b);
+  return !!(pa && pb && GEO.distancia(pa, pb) < 5);
+}
+
+function mpiOmitirDuplicados() {
+  MPI.items.forEach(x => { if (x.sel && !x.error && _mpActivos().some(e => _mpMismo({ clase: x.clase, nombre: x.nombre, geo: x.clase === 'punto' ? x.geo : { coords: x.coords } }, e))) x.sel = false; });
+  if (typeof mpiPintar === 'function') mpiPintar(); else toast('Repetidos desmarcados. Pulsa de nuevo «Importar seleccionados»', 'ok');
+}
+
+function mpiGuardar(forzar) {
   const sel = MPI.items.filter(x => x.sel && !x.error);
   if (!sel.length) { toast('No hay elementos seleccionados', 'err'); return; }
+  if (!forzar) {
+    const dup = sel.filter(x => _mpActivos().some(e => _mpMismo({ clase: x.clase, nombre: x.nombre, geo: x.clase === 'punto' ? x.geo : { coords: x.coords } }, e)));
+    if (dup.length) {
+      const box = document.getElementById('mpi-prev');
+      if (box) box.insertAdjacentHTML('afterbegin', `<div class="warn-box" style="margin-bottom:8px"><span>⚠ ${dup.length} de los elementos marcados ya están en el mapa (mismo nombre y misma posición): ${dup.slice(0, 4).map(x => esc(x.nombre || 'Sin nombre')).join(', ')}${dup.length > 4 ? '…' : ''}. Si los importas, quedarán repetidos.</span>
+        <div class="fx g8" style="margin-top:6px"><button class="btn btn-gh btn-sm" onclick="mpiOmitirDuplicados()">Desmarcar los repetidos</button><button class="btn btn-p btn-sm" onclick="mpiGuardar(true)">Importar de todos modos</button></div></div>`);
+      return;
+    }
+  }
   const lote = sel.map(x => ({ id_incidente: APP.incActivo.id, clase: x.clase, categoria: x.categoria, nombre: (x.nombre || '').trim() || 'Sin nombre',
     color: x.color || MP_COLOR[x.categoria] || '#0EA5E9', nota: ((x.nota ? x.nota + ' · ' : '') + 'Importado de ' + MPI.archivo).slice(0, 1000), operador: APP.operador,
     geo: x.clase === 'punto' ? x.geo : { coords: x.coords } }));
