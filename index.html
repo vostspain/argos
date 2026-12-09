@@ -271,11 +271,13 @@ body.gas-lento #gas-pill{display:flex}
 .boya-tt{background:rgba(255,255,255,.9);border:1px solid #cbd5e1;border-radius:4px;padding:0 4px;font-size:11px;font-weight:600;color:#0F3460;box-shadow:none}
 .boya-tt:before{display:none}
 .alert-card.alud{border-left:3px solid #16a34a;background:#f0fdf4}
+.alert-card.cnuc{border-left:3px solid #16a34a;background:#f0fdf4;padding:6px 12px}
+.alert-card.cnuc.parada{border-left-color:#ca8a04;background:#fefce8}
 .alert-card.alud.g2{border-left-color:#ca8a04;background:#fefce8}
 .alert-card.alud.g3{border-left-color:var(--alert);background:var(--alert-bg)}
 .alert-card.alud.g4,.alert-card.alud.g5{border-left-color:var(--red);background:var(--red-bg)}
 .alert-card.boya.nodato{border-left-color:var(--muted);background:#F9FAFB;opacity:.75}
-@media(prefers-color-scheme:dark){.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}.alert-card.cems{background:#06241f}.alert-card.sanidad,.alert-card.energia-ok{background:#0a2414}.alert-card.boya{background:#082030}.alert-card.boya.amarillo{background:#2a2306}.alert-card.boya.nodato{background:#1a1a1a}.alert-card.alud{background:#0a2414}.alert-card.alud.g2{background:#2a2306}}
+@media(prefers-color-scheme:dark){.alert-card.cnuc{background:#0a2414}.alert-card.cnuc.parada{background:#2a2306}.alert-card.ign{background:#1e1030}.alert-card.procivil{background:#082030}.alert-card.cems{background:#06241f}.alert-card.sanidad,.alert-card.energia-ok{background:#0a2414}.alert-card.boya{background:#082030}.alert-card.boya.amarillo{background:#2a2306}.alert-card.boya.nodato{background:#1a1a1a}.alert-card.alud{background:#0a2414}.alert-card.alud.g2{background:#2a2306}}
 /* ── ALERT TABS ── */
 .at-tabs{display:flex;gap:3px;margin-bottom:10px;flex-wrap:wrap}
 .at-tab{padding:4px 9px;border-radius:5px;border:1px solid var(--border);background:none;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);font-family:var(--sans);transition:all .12s;display:flex;align-items:center;gap:4px}
@@ -772,7 +774,7 @@ body.gas-lento #gas-pill{display:flex}
             <button class="btn btn-gh" style="padding:2px 8px;font-size:13px" onclick="cargarAlertasExternas()" title="Actualizar">↻</button>
           </div>
         </div>
-        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas y aludes...</div></div>
+        <div id="ext-alerts"><div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas, aludes y centrales nucleares...</div></div>
       </div>
     </div>
 
@@ -1833,8 +1835,37 @@ function pintarBoyasMapa(boyas) {
   });
 }
 
+// ── Centrales nucleares (estados operativos del CSN) en el mapa del panel ──
+var _centralesUlt = [];
+var _centralesFecha = '';
+var _capaCentrales = null;
+function pintarCentralesMapa(csnRed) {
+  if (csnRed && Array.isArray(csnRed.unidades)) _centralesUlt = csnRed.unidades;
+  if (typeof L === 'undefined' || !_mapaDash) return;
+  if (!_capaCentrales) {
+    _capaCentrales = L.layerGroup().addTo(_mapaDash);
+    if (_ctlBoyas) _ctlBoyas.addOverlay(_capaCentrales, '☢ Centrales nucleares (CSN)');
+    else L.control.layers(null, { '☢ Centrales nucleares (CSN)': _capaCentrales }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+  }
+  _capaCentrales.clearLayers();
+  const plantas = {};
+  _centralesUlt.forEach(u => { if (u.lat == null || u.lon == null) return; (plantas[u.central] = plantas[u.central] || { lat: u.lat, lon: u.lon, zona: u.zona, uds: [] }).uds.push(u); });
+  Object.keys(plantas).forEach(nombre => {
+    const p = plantas[nombre];
+    const fuera = p.uds.some(u => !u.marcha);
+    const m = L.circleMarker([p.lat, p.lon], { radius: 8, color: '#ffffff', weight: 2, fillColor: fuera ? '#eab308' : '#16a34a', fillOpacity: 0.95 });
+    const filas = p.uds.map(u => {
+      const pe = (u.campos || []).find(c => /Potencia el/i.test(c.n));
+      return `<div style="font-size:13px"><b>${esc(u.nombre)}</b>: ${esc(u.modo)}${pe ? ' · ' + esc(pe.v) + ' MWe' : ''}</div>`;
+    }).join('');
+    m.bindPopup(`<div style="min-width:190px"><div style="font-weight:700;font-size:14px;color:#0F3460">☢ ${esc(nombre)}</div><div style="font-size:12px;color:#6B7280;margin-bottom:3px">${esc(p.zona)} · posición aproximada</div>${filas}<div style="font-size:12px;margin-top:4px">Datos operativos del CSN${_centralesFecha ? ' (' + esc(_centralesFecha) + ')' : ''}</div></div>`);
+    m.bindTooltip(esc(nombre.replace('C. N. ', '')), { permanent: false, direction: 'right', offset: [8, 0] });
+    m.addTo(_capaCentrales);
+  });
+}
+
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
@@ -1846,6 +1877,7 @@ function inicializarMapaDashboard(datosIniciales) {
   if (datosIniciales) renderizarMarcadores(datosIniciales);
   else actualizarMapaDashboard();
   pintarBoyasMapa();
+  pintarCentralesMapa();
 }
 
 function actualizarMapaDashboard() {
@@ -2432,6 +2464,8 @@ function _tabsAlertas(res) {
   const nB = boyas.filter(b => b.nivel >= 1).length;
   const aludes = res.aludes || [];
   const nAl = aludes.filter(a => a.grado >= 3).length;
+  const cnuc = (res.csnRed && res.csnRed.estados) || null;
+  const nCN = cnuc ? cnuc.unidades.filter(u => u.nivel >= 1).length : 0;
   const badge = (n, cls) => n ? `<span class="at-n ${cls}">${n}</span>` : '';
   // Pestaña inicial: la primera con datos, si no AEMET
   const first = nA ? 'at' : nE ? 'et' : nB ? 'bt' : nAl ? 'alt' : nC ? 'ct' : nI ? 'it' : nP ? 'pt' : nG ? 'gt' : nCe ? 'cet' : nS ? 'st' : 'at';
@@ -2490,6 +2524,17 @@ function _tabsAlertas(res) {
           <div style="font-size:12px;margin-top:3px"><a href="https://portus.puertos.es/PortusData/rtChart?station=${b.id}&params=Hm0&unit0=METER&locale=es" target="_blank" rel="noopener" style="color:#0369a1">📈 Gráfica de altura en PORTUS</a> · <a href="https://portus.puertos.es/PortusData/rtChart?station=${b.id}&params=Tm02&dirParams=&int=default&isRadar=false&locale=es" target="_blank" rel="noopener" style="color:#0369a1">T<sub>m02</sub></a></div></div>`;
       }).join('') + '<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Puertos del Estado (PORTUS), datos horarios (<a href="https://portus.puertos.es" target="_blank" rel="noopener" style="color:#0369a1">abrir PORTUS</a>). Niveles según los umbrales de avisos costeros de AEMET (oleaje y viento) aplicados a la medición real; AEMET emite sus avisos por previsión y zona. Las boyas también se ven en el mapa del panel.</div>'
     : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar PORTUS</div>';
+  // Contenido estados operativos de las centrales nucleares (CSN)
+  const pCN = cnuc
+    ? cnuc.unidades.map(u => {
+        const f = n => (u.campos || []).find(c => n.test(c.n));
+        const dato = (n, et, ud) => { const x = f(n); return x && x.v ? `${et} <span class="mono">${esc(x.v)}${ud || ''}</span>` : ''; };
+        const l1 = [dato(/Potencia t/i, 'Térmica', ' MWt'), dato(/Potencia el/i, 'Eléctrica', ' MWe'), dato(/Presi.n primario/i, 'P. primario', ' kg/cm²'), dato(/Temperatura/i, 'T. media', ' ºC')].filter(Boolean).join(' · ');
+        const l2 = [dato(/boro/i, 'Boro', ' ppm'), dato(/generadores/i, 'Nivel GV', ' %'), dato(/Secundario/i, 'P. secundario', ' bar')].filter(Boolean).join(' · ');
+        const l3 = [dato(/programada$/i, 'Última parada programada'), dato(/no programada/i, 'última no programada')].filter(Boolean).join(' · ');
+        return `<div class="alert-card cnuc${u.marcha ? '' : ' parada'}"><div style="font-weight:600;font-size:14px">${esc(u.nombre)} <span style="font-weight:400;color:var(--muted)">· ${esc(u.zona)}</span> · <span style="font-size:12px;font-weight:600">${esc(u.modo)}</span></div>${l1 ? `<div style="font-size:13px;color:var(--muted)">${l1}</div>` : ''}${l2 ? `<div style="font-size:13px;color:var(--muted)">${l2}</div>` : ''}${l3 ? `<div style="font-size:12px;color:var(--muted)">${l3}</div>` : ''}</div>`;
+      }).join('') + `<div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Consejo de Seguridad Nuclear, datos operativos que remiten los titulares, actualizados a diario${cnuc.fecha ? ' (datos del ' + esc(cnuc.fecha) + ')' : ''} (<a href="${esc(cnuc.url)}" target="_blank" rel="noopener" style="color:#15803d">abrir en el CSN</a>). Un modo distinto de marcha no indica por sí solo una incidencia: las paradas programadas son habituales. Ante un suceso, la referencia es el comunicado oficial del CSN. Las centrales también se ven en el mapa del panel.</div>`
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudieron consultar los estados operativos del CSN</div>';
   // Contenido boletines de aludes (AEMET)
   const pAl = aludes.length
     ? aludes.map(a => {
@@ -2509,6 +2554,7 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='et'?' active':''}" onclick="swAt(this,'at-e')">🔌 Red eléctrica${badge(nE,'alerta')}</button>
       <button class="at-tab${first==='bt'?' active':''}" onclick="swAt(this,'at-b')">🌊 Boyas${badge(nB,'alerta')}</button>
       <button class="at-tab${first==='alt'?' active':''}" onclick="swAt(this,'at-al')">🏔 Aludes${badge(nAl,'alerta')}</button>
+      <button class="at-tab" onclick="swAt(this,'at-cn')">☢️ Centrales${badge(nCN,'gris')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
@@ -2519,7 +2565,8 @@ function _tabsAlertas(res) {
     <div id="at-s" class="at-pane${first==='st'?' active':''}">${pS}</div>
     <div id="at-e" class="at-pane${first==='et'?' active':''}">${pE}</div>
     <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>
-    <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>`;
+    <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>
+    <div id="at-cn" class="at-pane">${pCN}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2551,6 +2598,10 @@ function renderAlertas(data) {
     const bMax = bo.reduce((m, b) => Math.max(m, b.nivel || 0), 0);
     const al = data.aludes || [];
     try { pintarBoyasMapa(bo); } catch (_) {}
+    const cn = (data.csnRed && data.csnRed.estados) || null;
+    if (cn) _centralesFecha = cn.fecha || '';
+    try { pintarCentralesMapa(cn); } catch (_) {}
+    const cnTot = cn ? cn.unidades.length : 0, cnFuera = cn ? cn.unidades.filter(u => u.nivel >= 1).length : 0;
     const alMax = al.reduce((m, a) => Math.max(m, a.grado || 0), 0);
     ds.innerHTML =
       `<button class="ds-chip${nA?' warn':' ok'}" onclick="swAt(document.querySelector('#ext-alerts .at-tab'),'at-a')">⚡ ${nA?nA+' aviso'+(nA>1?'s':''):'Sin alertas'}</button>` +
@@ -2562,14 +2613,15 @@ function renderAlertas(data) {
       `<button class="ds-chip${nS?' info-b':''}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[6],'at-s')">🏥 ${nS?nS+' de Sanidad':'Sanidad sin novedades'}</button>` +
       `<button class="ds-chip${enAlerta?' warn':(en&&en.estado==='ok'?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[7],'at-e')">🔌 ${enAlerta?(en.estado==='critico'?'Demanda: caída brusca':'Demanda anómala'):(en&&en.estado==='ok'?'Red eléctrica OK':'Red eléctrica s/d')}</button>` +
       `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' en nivel '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>` +
-      `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>`;
+      `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>` +
+      `<button class="ds-chip${cnFuera?' info-b':(cnTot?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'Centrales s/d'}</button>`;
   }
 }
 
 function cargarAlertasExternas() {
   const c  = document.getElementById('ext-alerts');
   const ts = document.getElementById('ext-alerts-ts');
-  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas y aludes...</div>';
+  c.innerHTML = '<div style="color:var(--muted);font-size:14px">Consultando AEMET, CSN, IGN, Protección Civil, GDACS, Copernicus, Sanidad, Red Eléctrica, boyas, aludes y centrales nucleares...</div>';
   gas('getAlertasExternas', { forzar: true }, res => {
     c.innerHTML = _tabsAlertas(res);
     if (ts) { const now = new Date(); ts.textContent = `Última actualización manual: ${now.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}`; }
