@@ -3123,6 +3123,7 @@ function mostrarDraftsPanel(act) {
       : '';
   }
   mostrarDraft(APP.canalDraft);
+  _genBtnEstado(!!(APP._genAct && APP._genAct[act.ID_Actualizacion]));
   const tieneActs = !!act.Draft_X;
   document.getElementById('btn-prensa').style.display = tieneActs ? 'inline-flex' : 'none';
 }
@@ -3153,30 +3154,52 @@ function cambiarDraft(canal, btn) {
   mostrarDraft(canal);
 }
 
+// Varias actualizaciones pueden generarse a la vez: cada una se sigue por su ID y no pisa a las demás.
+function _genEnCurso() { return Object.keys(APP._genAct || {}).length; }
+function _genMsg() { const n = _genEnCurso(); return n > 1 ? 'Redactando borradores de ' + n + ' actualizaciones a la vez...' : 'Redactando borradores...'; }
+function _genBtnEstado(generando) {
+  const btn = document.getElementById('btn-gen-draft'); if (!btn) return;
+  if (!APP._genBtnHtml && !btn.disabled) APP._genBtnHtml = btn.innerHTML;
+  btn.disabled = !!generando;
+  btn.innerHTML = generando ? '<div class="sp"></div> Generando...' : (APP._genBtnHtml || 'Generar con IA');
+}
 function generarDraftsAct() {
-  if (!APP.actSelId) { toast('Selecciona una actualización primero', 'err'); return; }
-  const btn = document.getElementById('btn-gen-draft');
-  btn.disabled = true; btn.innerHTML = '<div class="sp"></div> Generando...';
-  aiThinking('Redactando borradores...');
-  gas('generarDrafts', { id: APP.actSelId, operador: APP.operador }, res => {
-    aiDone();
-    const d = res.drafts || {};
-    APP.drafts.x        = d.x?.contenido        || '';
-    APP.drafts.bluesky  = d.bluesky?.contenido  || '';
-    APP.drafts.telegram = d.telegram?.contenido || '';
-    APP.drafts.whatsapp = d.whatsapp?.contenido || '';
-    APP.drafts.facebook = d.facebook?.contenido || '';
-    mostrarDraft(APP.canalDraft);
-    document.getElementById('btn-prensa').style.display = 'inline-flex';
-    if (res.advertencias?.length) {
-      document.getElementById('advertencias-act').innerHTML =
-        `<div class="warn-box" style="margin-bottom:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-        <span>${res.advertencias.join('<br>')}</span></div>`;
+  const id = APP.actSelId;
+  if (!id) { toast('Selecciona una actualización primero', 'err'); return; }
+  APP._genAct = APP._genAct || {};
+  if (APP._genAct[id]) { toast('Ya se están generando los borradores de esta actualización', 'info'); return; }
+  const primera = !_genEnCurso();
+  APP._genAct[id] = Date.now();
+  _genBtnEstado(true);
+  if (primera) aiThinking(_genMsg()); else { const t = document.getElementById('ai-msg-txt'); if (t) t.textContent = _genMsg(); }
+  const fin = () => {
+    delete APP._genAct[id];
+    if (_genEnCurso()) { const t = document.getElementById('ai-msg-txt'); if (t) t.textContent = _genMsg(); } else aiDone();
+    if (APP.actSelId === id) _genBtnEstado(false);
+  };
+  gas('generarDrafts', { id: id, operador: APP.operador }, res => {
+    fin();
+    const aqui = APP.actSelId === id;
+    if (aqui) {
+      const d = res.drafts || {};
+      APP.drafts.x        = d.x?.contenido        || '';
+      APP.drafts.bluesky  = d.bluesky?.contenido  || '';
+      APP.drafts.telegram = d.telegram?.contenido || '';
+      APP.drafts.whatsapp = d.whatsapp?.contenido || '';
+      APP.drafts.facebook = d.facebook?.contenido || '';
+      mostrarDraft(APP.canalDraft);
+      document.getElementById('btn-prensa').style.display = 'inline-flex';
+      if (res.advertencias?.length) {
+        document.getElementById('advertencias-act').innerHTML =
+          `<div class="warn-box" style="margin-bottom:0"><span>${res.advertencias.map(esc).join('<br>')}</span></div>`;
+      }
+      toast('Borradores generados. Revisa antes de publicar.', 'ok');
+    } else {
+      const a = (APP.acts || []).find(x => x.ID_Actualizacion === id);
+      toast('Borradores listos: «' + tc((a && a.INPUT_Hechos) || id, 40) + '». Pulsa «Generar borradores» en su fila para verlos.', 'ok');
     }
-    toast('Borradores generados. Revisa antes de publicar.', 'ok');
-    btn.disabled = false; btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Generar con IA';
-    recargarListaActs(); // ← Solo refresca la tabla, no toca el panel de borradores
-  }, () => { aiDone(); btn.disabled=false; btn.innerHTML='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Generar con IA'; });
+    recargarListaActs();
+  }, () => { fin(); });
 }
 
 function generarPrensaAct() {
@@ -7909,7 +7932,7 @@ const NP_ESTILO = {
   'Sostenida': ['bx-a', '➡️'], 'En ascenso': ['bx-a', '📈'], 'Punto de inflexión': ['bx-r', '⚠️'], 'Difusión masiva': ['bx-r', '🔥'], 'Sin datos': ['bx-m', '·']
 };
 const NP_PLATAFORMAS = ['X', 'Bluesky', 'Telegram', 'WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'YouTube', 'Foros / webs', 'Medios'];
-const NP = { id: null, an: null, ocupado: false };
+const NP = { id: null, an: null, ocupado: false, msg: '' };
 
 function npBadge(estado) {
   if (!estado) return '';
@@ -7920,25 +7943,37 @@ function npBadge(estado) {
 function npGrafico(an) {
   const s = an.serie || [];
   if (s.length < 2) return '<div style="font-size:13px;color:var(--muted);padding:6px 0">El gráfico aparece a partir de la segunda medida.</div>';
-  const W = 560, H = 150, pl = 36, pr = 10, pt = 10, pb = 22;
-  const t0 = s[0].epoch, t1 = s[s.length - 1].epoch, dt = Math.max(1, t1 - t0);
-  const mx = Math.max(1, ...s.map(p => p.m));
-  const X = p => pl + (p.epoch - t0) / dt * (W - pl - pr), Y = v => pt + (1 - v / mx) * (H - pt - pb);
-  const linea = (k, col) => `<polyline fill="none" stroke="${col}" stroke-width="2" points="${s.map(p => X(p).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join(' ')}"/>` +
-    s.map(p => `<circle cx="${X(p).toFixed(1)}" cy="${Y(p[k]).toFixed(1)}" r="3" fill="${col}"/>`).join('');
-  const marcas = s.map(p => (p.amp || p.med) ? `<text x="${X(p).toFixed(1)}" y="${(Y(p.m) - 7).toFixed(1)}" font-size="11" text-anchor="middle">${p.med ? '📰' : '📣'}</text>` : '').join('');
+  // Cada medida ocupa el mismo ancho (se lee mejor con pocas medidas y con medidas muy seguidas); cada eje tiene su propia escala.
+  const W = 600, H = 210, pl = 46, pr = 46, pt = 22, pb = 34;
+  const mxM = Math.max(1, ...s.map(p => p.m)), mxC = Math.max(1, ...s.map(p => p.c));
+  const X = i => pl + (s.length === 1 ? 0 : i / (s.length - 1) * (W - pl - pr));
+  const YM = v => pt + (1 - v / mxM) * (H - pt - pb), YC = v => pt + (1 - v / mxC) * (H - pt - pb);
   const hh = p => { const d = new Date(p.epoch); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const hs = p => { const d = new Date(p.epoch); return hh(p) + ':' + String(d.getSeconds()).padStart(2, '0'); };
+  const etiq = s.map((p, i) => (s.some((q, k) => k !== i && hh(q) === hh(p))) ? hs(p) : hh(p));
+  const linea = (f, k, col) => `<polyline fill="none" stroke="${col}" stroke-width="2" points="${s.map((p, i) => X(i).toFixed(1) + ',' + f(p[k]).toFixed(1)).join(' ')}"/>` +
+    s.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${f(p[k]).toFixed(1)}" r="3.5" fill="${col}"/><text x="${X(i).toFixed(1)}" y="${(f(p[k]) - 7).toFixed(1)}" font-size="10" text-anchor="middle" fill="${col}">${p[k].toLocaleString('es-ES')}</text>`).join('');
+  const marcas = s.map((p, i) => (p.amp || p.med) ? `<text x="${X(i).toFixed(1)}" y="${(YM(p.m) - 19).toFixed(1)}" font-size="12" text-anchor="middle">${p.med ? '📰' : '📣'}</text>` : '').join('');
+  const ejeT = s.map((p, i) => `<text x="${X(i).toFixed(1)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="var(--mid)">${etiq[i]}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto" role="img" aria-label="Evolución de publicaciones y cuentas">
-    <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="var(--border)"/><line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="var(--border)"/>
-    <text x="${pl - 4}" y="${pt + 8}" font-size="10" text-anchor="end" fill="var(--muted)">${mx}</text><text x="${pl - 4}" y="${H - pb}" font-size="10" text-anchor="end" fill="var(--muted)">0</text>
-    <text x="${pl}" y="${H - 6}" font-size="10" fill="var(--muted)">${hh(s[0])}</text><text x="${W - pr}" y="${H - 6}" font-size="10" text-anchor="end" fill="var(--muted)">${hh(s[s.length - 1])}</text>
-    ${linea('c', '#94a3b8')}${linea('m', '#0ea5e9')}${marcas}</svg>
-    <div style="font-size:12px;color:var(--muted)"><span style="color:#0ea5e9">●</span> Publicaciones acumuladas · <span style="color:#94a3b8">●</span> Cuentas distintas${s.some(p => p.amp) ? ' · 📣 cuenta de gran alcance' : ''}${s.some(p => p.med) ? ' · 📰 medio' : ''}</div>`;
+    <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="var(--border)"/><line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#0ea5e9"/><line x1="${W - pr}" y1="${pt}" x2="${W - pr}" y2="${H - pb}" stroke="#64748b"/>
+    <text x="${pl - 5}" y="${pt + 4}" font-size="10" text-anchor="end" fill="#0ea5e9">${mxM.toLocaleString('es-ES')}</text><text x="${pl - 5}" y="${H - pb}" font-size="10" text-anchor="end" fill="#0ea5e9">0</text>
+    <text x="${W - pr + 5}" y="${pt + 4}" font-size="10" fill="#64748b">${mxC.toLocaleString('es-ES')}</text><text x="${W - pr + 5}" y="${H - pb}" font-size="10" fill="#64748b">0</text>
+    ${ejeT}${linea(YC, 'c', '#64748b')}${linea(YM, 'm', '#0ea5e9')}${marcas}</svg>
+    <div style="font-size:12px;color:var(--muted)"><span style="color:#0ea5e9">●</span> Publicaciones acumuladas (eje izquierdo) · <span style="color:#64748b">●</span> Cuentas distintas (eje derecho)${s.some(p => p.amp) ? ' · 📣 cuenta de gran alcance' : ''}${s.some(p => p.med) ? ' · 📰 medio' : ''}</div>`;
+}
+
+function npTabla(pulsos) {
+  if (!(pulsos || []).length) return '';
+  const filas = pulsos.slice().sort((a, b) => (Number(a.Epoch) || 0) - (Number(b.Epoch) || 0)).map(p =>
+    `<tr><td class="mono" style="white-space:nowrap">${esc(String(p.Timestamp || '').slice(0, 16))}</td><td style="text-align:right">${Number(p.Menciones).toLocaleString('es-ES')}</td><td style="text-align:right">${Number(p.Cuentas).toLocaleString('es-ES')}</td>
+     <td style="white-space:normal">${esc(p.Plataformas || '—')}</td><td>${String(p.Amplificador).toLowerCase() === 'sí' || p.Amplificador === true ? '📣' : ''} ${String(p.Medio).toLowerCase() === 'sí' || p.Medio === true ? '📰' : ''}</td><td>${esc(p.Operador || '')}</td></tr>`).join('');
+  return `<div class="tw" style="margin-top:8px"><table style="width:100%;font-size:13px"><thead><tr><th>Medida</th><th style="text-align:right">Publicaciones</th><th style="text-align:right">Cuentas</th><th>Plataformas</th><th></th><th>Quién</th></tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
 function npAbrir(idNar) {
   const nar = (APP.narrativas || []).find(n => n.ID_Narrativa === idNar) || {};
-  NP.id = idNar; NP.an = null;
+  NP.id = idNar; NP.an = null; NP.msg = '';
   abrirModal('Evolución de la difusión', `
     <div style="font-size:14px;margin-bottom:8px;color:var(--mid)">${esc(tc(nar.Descripcion || '', 160))}</div>
     <div id="np-estado"><div class="sp" style="display:inline-block"></div> Cargando…</div>
@@ -7954,6 +7989,10 @@ function npAbrir(idNar) {
     <div class="fx g8 fw" style="margin:6px 0">
       <label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="np-amp"> 📣 La ha difundido una cuenta de gran alcance</label>
       <label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="np-med"> 📰 La ha recogido un medio de comunicación</label></div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px"><strong>Gran alcance:</strong> una cuenta con mucha audiencia (institución, famoso, cuenta muy seguida) la ha compartido; con ella la narrativa llega a mucha más gente de golpe.
+      <strong>Medio:</strong> un periódico, radio, televisión o digital la cita o la da por buena; eso le da apariencia de verdad y la lleva a más público. Marca solo lo que hayas visto, y solo la primera vez que ocurra.</div>
+    <details style="margin-bottom:8px"><summary style="cursor:pointer;font-size:13px;color:var(--secondary)">¿De dónde saco las cifras?</summary>
+      <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px">Busca la frase de la narrativa (entre comillas) en cada plataforma, en las últimas horas. <strong>Publicaciones</strong> es el número de resultados; <strong>cuentas distintas</strong>, el número de autores diferentes. Valen cifras aproximadas: lo que importa es medir siempre igual y con 10-15 minutos entre medidas. Anota los totales acumulados, no solo lo nuevo.</div></details>
     <div class="fg full"><label>Nota <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="np-nota" type="text" maxlength="300" placeholder="Ej. búsqueda por la frase exacta, últimas 2 horas"></div>`,
     'Registrar medida', 'btn-p', npRegistrar);
   const m = document.querySelector('#modal-bd .modal'); if (m) m.style.width = 'min(760px,96vw)';
@@ -7975,12 +8014,14 @@ function npRender(pulsos) {
   const puls = (an.serie || []).length;
   box.innerHTML = `
     <div class="fx ai g8 fw" style="margin-bottom:6px">${npBadge(an.estado)}
-      ${an.tasas && an.tasas.length ? `<span style="font-size:13px;color:var(--mid)">Ahora: <strong>${an.tasas[an.tasas.length - 1]}</strong> publicaciones/hora${an.factor ? ` · ×${an.factor} respecto a la medida anterior` : ''}</span>` : ''}
-      ${an.proy30 ? `<span style="font-size:13px;color:var(--mid)">Previsión en 30 min: <strong>~${an.proy30}</strong></span>` : ''}</div>
+      ${an.tasas && an.tasas.length ? `<span style="font-size:13px;color:var(--mid)" title="Calculado con las dos últimas medidas">Ritmo: <strong>${Number(an.tasas[an.tasas.length - 1]).toLocaleString('es-ES')}</strong> publicaciones nuevas por hora${an.factor ? ` · ×${an.factor} respecto a la medida anterior` : ''}</span>` : ''}</div>
+    ${an.acumuladas != null ? `<div style="font-size:13px;color:var(--mid);margin-bottom:6px">Acumuladas hasta ahora: <strong>${Number(an.acumuladas).toLocaleString('es-ES')}</strong>${an.proy30 ? ` · si sigue a este ritmo, en 30 minutos serían unas <strong>${Number(an.proy30).toLocaleString('es-ES')}</strong> acumuladas` : ''}</div>` : ''}
+    ${NP.msg ? `<div class="info-box" style="margin-bottom:8px"><span>${NP.msg}</span></div>` : ''}
     <div style="font-size:14px;line-height:1.5;margin-bottom:8px">${esc(an.recomendacion || '')}</div>
     ${(an.senales || []).length ? `<ul style="margin:0 0 8px 18px;font-size:13px;line-height:1.5">${an.senales.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
     ${(an.avisos || []).map(a => `<div class="warn-box" style="margin-bottom:6px"><span>${esc(a)}</span></div>`).join('')}
     ${npGrafico(an)}
+    ${npTabla(pulsos)}
     ${puls ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">${puls} medida(s)${an.siguiente_min ? ` · conviene la siguiente en unos ${an.siguiente_min} minutos` : ''}${ult ? ` · última: ${esc(ult.Timestamp)} (${esc(ult.Operador || '')})` : ''}</div>` : ''}
     ${puedeSubir ? `<div class="fx g8 fw" style="margin-top:8px;align-items:center"><button class="btn btn-r btn-sm" onclick="npSubirVelocidad(${sug})">⚖️ Subir velocidad a ${sug} y recalcular el NCRS</button>
       <span style="font-size:12px;color:var(--muted)">Ahora está en ${vAct}. Lo decide el equipo; no se cambia solo.</span></div>` : ''}
@@ -8002,6 +8043,9 @@ function npRegistrar() {
   }, r => {
     NP.ocupado = false; g('m-ok').disabled = false;
     toast(r.cambio ? 'Medida registrada · estado: ' + r.analisis.estado : 'Medida registrada', 'ok');
+    const hora = new Date(); const hm = String(hora.getHours()).padStart(2, '0') + ':' + String(hora.getMinutes()).padStart(2, '0');
+    NP.msg = '✓ Medida guardada a las ' + hm + ': ' + Number(m).toLocaleString('es-ES') + ' publicaciones y ' + Number(c).toLocaleString('es-ES') + ' cuentas. ' + (r.analisis && r.analisis.estado ? 'Estado: <strong>' + esc(r.analisis.estado) + '</strong>. ' : '') +
+      (r.analisis && r.analisis.siguiente_min ? 'Mide de nuevo en unos ' + r.analisis.siguiente_min + ' minutos. ' : '') + 'Puedes cerrar esta ventana.';
     ['np-m', 'np-c', 'np-nota'].forEach(i => { g(i).value = ''; }); g('np-hace').value = '0';
     NP.an = r.analisis; gas('getPulsosNarrativa', NP.id, rr => { NP.an = rr.analisis; npRender(rr.pulsos || []); });
     cargarNarrativas();
@@ -8012,6 +8056,7 @@ function npSubirVelocidad(v) {
   if (!confirm('Se subirá la velocidad de la narrativa a ' + v + ' y se recalculará el NCRS. ¿Continuar?')) return;
   gas('aplicarVelocidadSugerida', { id_narrativa: NP.id, operador: APP.operador }, r => {
     toast('Velocidad ' + r.velocidad + ' · NCRS ' + r.ncrs, 'ok');
+    NP.msg = '✓ Velocidad subida a ' + r.velocidad + ' y NCRS recalculado a ' + r.ncrs + '. ' + (Number(r.ncrs) >= 4 ? 'Con NCRS 4 o más conviene preparar y publicar el desmentido: ciérrala y, en la ficha de la narrativa, pulsa «Generar desmentido». ' : '') + 'Después, vuelve a medir en 10-15 minutos para ver si frena. Puedes cerrar esta ventana.';
     gas('getNarrativas', APP.incActivo.id, res => { APP.narrativas = res.data || []; renderNarrativas(APP.narrativas); npCargar(); });
   });
 }
