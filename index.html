@@ -2700,7 +2700,7 @@ function _tabsAlertas(res) {
   // Contenido Sanidad
   const pS = nS
     ? res.sanidad.map(a => `<div class="alert-card sanidad"><div style="font-weight:600;font-size:14px">${esc(tc(a.titulo,110))}</div><div style="font-size:13px;color:var(--muted)">${esc(a.origen)} · <span class="mono">${esc(a.fecha)}</span>${urlSegura(a.url)?` · <a href="${urlSegura(a.url)}" target="_blank" rel="noopener" style="color:#15803d">Abrir documento</a>`:''}</div></div>`).join('')
-    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin alertas ni informes nuevos del Ministerio de Sanidad en el último mes</div>';
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">Sin alertas ni informes nuevos del Ministerio de Sanidad en el último mes ni alertas alimentarias de la AESAN en la última semana</div>';
   // Contenido Red Eléctrica
   let pE;
   if (!en) {
@@ -2796,7 +2796,7 @@ function swAt(btn, id) {
 // Cada tarjeta de alerta lleva un botón que abre el registro de dato con el texto, la fuente oficial y el enlace ya rellenados.
 // La fiabilidad de la fuente se propone (fuente oficial = A); la credibilidad del dato la valora siempre la persona de J2.
 const ALERTA_FUENTES = { 'at-a': 'AEMET (avisos meteorológicos)', 'at-c': 'Consejo de Seguridad Nuclear (sucesos)', 'at-i': 'Instituto Geográfico Nacional (sismología)',
-  'at-p': 'Protección Civil (noticias)', 'at-g': 'GDACS (alertas rojas)', 'at-ce': 'Copernicus EMS (activaciones)', 'at-s': 'Ministerio de Sanidad',
+  'at-p': 'Protección Civil (noticias)', 'at-g': 'GDACS (alertas rojas)', 'at-ce': 'Copernicus EMS (activaciones)', 'at-s': 'Ministerio de Sanidad / AESAN (alertas alimentarias)',
   'at-e': 'Red Eléctrica de España (demanda)', 'at-b': 'Puertos del Estado (PORTUS, boyas)', 'at-al': 'AEMET (boletín de aludes)', 'at-cn': 'Consejo de Seguridad Nuclear (estados operativos y red REA)' };
 function alertasBotonJ2(raiz) {
   raiz.querySelectorAll('.at-pane').forEach(p => {
