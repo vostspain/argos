@@ -1930,6 +1930,54 @@ function pintarVolcanMapa(vol) {
   });
 }
 
+// ── Tiempo espacial (escalas R, S y G de la NOAA, tal como las publica AEMET Tiempo Espacial) ──
+const ESP_NIV = ['Sin actividad', 'Menor', 'Moderada', 'Fuerte', 'Severa', 'Extrema'];
+const ESP_CLS = n => n >= 3 ? 'rojo' : n === 2 ? 'naranja' : n === 1 ? 'amarillo' : '';
+const ESP_EXPL = {
+  R: 'Una llamarada solar emite rayos X que, en pocos minutos, dejan sin propagación la radio de onda corta (HF) en la cara de la Tierra que está de día. Afecta a radioaficionados y a comunicaciones marítimas o aéreas de largo alcance, y a veces a la navegación por baja frecuencia. Dura de minutos a unas horas. De R1 (menor) a R5 (extremo).',
+  S: 'Son partículas del Sol muy rápidas que pueden dañar la electrónica de los satélites y aumentar la radiación que reciben tripulaciones y pasajeros de vuelos a gran altura y latitudes altas. El riesgo se concentra en el espacio y en esos vuelos. De S1 (menor) a S5 (extremo).',
+  G: 'El viento solar sacude el campo magnético de la Tierra. Se mide con el índice Kp (de 0 a 9): Kp 5 equivale a G1, Kp 6 a G2, Kp 7 a G3, Kp 8 a G4 y Kp 9 a G5. Las tormentas fuertes (G3 o más) pueden dar problemas intermitentes al GPS y a la radio, y las extremas (G4 y G5) a la red eléctrica y a los satélites. También producen auroras.'
+};
+function espResumen(e) {
+  const pv = e.prevision || [];
+  const mx = f => pv.reduce((m, d) => Math.max(m, d[f] == null ? -1 : d[f]), -1);
+  const rM = mx('Rmenor'), rG = mx('Rmayor'), s = mx('S'), g = mx('G');
+  let l1;
+  if (e.actual.R.n === null && e.actual.S.n === null && e.actual.G.n === null) l1 = 'No hay lectura de la situación actual: solo se dispone de la previsión.';
+  else if (e.nivel === 0 && e.nivelMax24 === 0) l1 = 'Sin actividad relevante ahora ni en las últimas 24 horas: no se esperan efectos en las comunicaciones, el GPS ni la red eléctrica.';
+  else if (e.nivel <= 2 && e.nivelMax24 <= 2) l1 = 'Actividad menor o moderada: efectos limitados y breves (radio de onda corta, algún fallo puntual del GPS).';
+  else l1 = 'Actividad fuerte o superior: pueden verse afectadas la radio de onda corta, el GPS y los satélites. Conviene no depender de un solo medio de comunicación o de posicionamiento.';
+  const p = [];
+  if (rM >= 0) p.push(`un apagón de radio menor o moderado (R1-R2) hasta un ${rM} %${rG >= 0 ? ' y fuerte o mayor (R3-R5) hasta un ' + rG + ' %' : ''}`);
+  if (s >= 0) p.push(`una tormenta de radiación hasta un ${s} %`);
+  const l2 = p.length ? `Previsión para los próximos tres días: probabilidad de ${p.join(', y de ')}.${g > 0 ? ' Se prevé tormenta geomagnética de nivel G' + g + '.' : ' No se prevé tormenta geomagnética.'}` : '';
+  return l1 + (l2 ? ' ' + l2 : '');
+}
+function espPanel(e) {
+  if (!e) return '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar el tiempo espacial · <a href="https://spaceweather.aemet.es/" target="_blank" rel="noopener noreferrer" style="color:#0369a1">Ver AEMET Tiempo Espacial</a></div>';
+  const nom = { R: ['📻 Apagones de radio', 'R'], S: ['☢ Tormentas de radiación', 'S'], G: ['🧲 Tormentas geomagnéticas', 'G'] };
+  const tarjeta = k => {
+    const a = e.actual[k], m = e.max24[k];
+    const fmt = x => x.n === null ? 'sin dato' : `${nom[k][1]}${x.n}${x.n ? ' (' + ESP_NIV[x.n].toLowerCase() + ')' : ' (sin actividad)'}`;
+    const pv = (e.prevision || []).map(d => {
+      const v = k === 'R' ? (d.Rmenor == null ? '—' : d.Rmenor + ' % / ' + (d.Rmayor == null ? '—' : d.Rmayor + ' %')) : k === 'S' ? (d.S == null ? '—' : d.S + ' %') : (d.G == null ? '—' : 'G' + d.G);
+      return `${esc(d.etiqueta)}: <span class="mono">${esc(v)}</span>`;
+    }).join(' · ');
+    const etq = k === 'R' ? 'Previsión (R1-R2 / R3-R5)' : k === 'S' ? 'Previsión (probabilidad de S1 o más)' : 'Previsión (nivel máximo)';
+    return `<div class="alert-card ${ESP_CLS(a.n || 0)}"><div style="font-weight:600;font-size:14px">${nom[k][0]} · ahora: ${esc(fmt(a))}</div>
+      <div style="font-size:13px;color:var(--muted)">Máximo en 24 h: ${esc(fmt(m))}${pv ? '<br>' + etq + ': ' + pv : ''}</div></div>
+      <div style="font-size:12.5px;color:var(--muted);margin:-2px 0 10px 2px">${esc(ESP_EXPL[k])}</div>`;
+  };
+  const kp = e.kp ? (() => {
+    const v = e.kp.valor, g = v >= 5 ? ' · tormenta geomagnética G' + Math.min(5, Math.floor(v) - 4) : '';
+    const txt = v < 4 ? 'campo magnético tranquilo' : v < 5 ? 'campo magnético algo agitado' : 'tormenta geomagnética en curso';
+    return `<div style="font-size:13px;margin:2px 0 8px">🧲 Índice Kp: <b class="mono">${v.toFixed(1).replace('.', ',')}</b> (${txt}${g}) · tramo de 3 h que empieza el ${esc(e.kp.desde)}. La escala va de 0 a 9.</div>`;
+  })() : '';
+  return `<div class="info-box" style="margin-bottom:10px"><b>Lectura sencilla:</b> ${esc(espResumen(e))}</div>${e.aviso ? `<div class="info-box" style="margin-bottom:10px">${esc(e.aviso)}</div>` : ''}${kp}
+    ${tarjeta('R')}${tarjeta('S')}${tarjeta('G')}
+    <div style="font-size:12px;color:var(--muted)">Fuente: ${esc(e.fuente)}, escalas de la NOAA que publica AEMET Tiempo Espacial en su portada · actualizado a las ${esc(e.actualizado)} (hora peninsular). ARGOS lee el servicio abierto de la NOAA porque la portada de AEMET no siempre muestra la última observación ni la fila geomagnética. Más productos (imágenes del Sol, auroras, viento solar): <a href="https://spaceweather.aemet.es/" target="_blank" rel="noopener noreferrer" style="color:#0369a1">AEMET Tiempo Espacial</a>.</div>`;
+}
+
 // ── Red REA del CSN (tasa de dosis gamma) en el mapa del panel: rombos pequeños, capa apagada por defecto ──
 var _reaUlt = [];
 var _capaRea = null;
@@ -2685,6 +2733,8 @@ function _tabsAlertas(res) {
   const nB = boyas.filter(b => b.nivel >= 1).length;
   const aludes = res.aludes || [];
   const nAl = aludes.filter(a => a.grado >= 3).length;
+  const esp = res.espacio || null;
+  const nEs = esp ? ['R', 'S', 'G'].filter(k => (esp.actual[k].n || 0) >= 1).length : 0;
   const volc = res.volcan || null;
   const nV = volc ? volc.islas.filter(i => i.nivel >= 1).length : 0;
   const cnuc = (res.csnRed && res.csnRed.estados) || null;
@@ -2777,6 +2827,8 @@ function _tabsAlertas(res) {
       <div class="alert-card cnuc${nRea ? ' parada' : ''}"><div style="font-size:13px;color:var(--muted);margin-bottom:4px">${rs.nOp} de ${rs.n} estaciones con dato${rs.max ? ' · máxima <span class="mono">' + fr(rs.max.tasa) + ' nSv/h</span> en ' + esc(rs.max.nombre) : ''}${rs.mediana != null ? ' · mediana <span class="mono">' + fr(rs.mediana) + ' nSv/h</span>' : ''}${nRea ? ' · <b>' + nRea + ' por encima de lo habitual</b>' : ' · ninguna por encima de lo habitual'}</div>${filas}${sinDato.length ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">Sin dato válido: ${sinDato.slice(0, 12).map(s => esc(s.nombre)).join(', ')}${sinDato.length > 12 ? ' y ' + (sinDato.length - 12) + ' más' : ''}</div>` : ''}</div>
       <div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Red de Estaciones Automáticas (REA) del CSN, en tiempo real (<a href="${esc(reaD.url)}" target="_blank" rel="noopener" style="color:#15803d">abrir mapa REA</a>). El fondo natural cambia según la zona (granito, altitud) y sube con la lluvia, por eso ARGOS compara cada estación con su propio valor habitual (criterio de ARGOS, no del CSN): se marca cuando supera ese valor en 75 nSv/h y un 50 %. Una estación puede fallar: confirmar siempre con el CSN. Las estaciones se ven en el mapa del panel, en la capa «◆ Red REA» (apagada por defecto).</div>`;
   })() : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar la red REA del CSN</div>';
+  // Contenido tiempo espacial
+  const pEs = espPanel(esp);
   // Contenido semáforo volcánico de Canarias
   const pV = volc
     ? volc.islas.map(i => `<div class="alert-card" style="border-left:4px solid ${VOLC_COL[i.color] || '#6b7280'}"><div style="font-weight:600;font-size:14px">🌋 ${esc(i.isla)} · semáforo <span style="color:${VOLC_COL[i.color] || 'inherit'};font-weight:800;text-transform:uppercase">${esc(i.color)}</span></div>
@@ -2805,6 +2857,7 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='alt'?' active':''}" onclick="swAt(this,'at-al')">🏔 Aludes${badge(nAl,'alerta')}</button>
       <button class="at-tab" onclick="swAt(this,'at-cn')">☢️ Red CSN${badge(nCN,'gris')}</button>
       <button class="at-tab" onclick="swAt(this,'at-v')">🌋 Volcanes${badge(nV,'alerta')}</button>
+      <button class="at-tab" onclick="swAt(this,'at-es')">🛰 Espacio${badge(nEs,'azul')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
@@ -2817,7 +2870,8 @@ function _tabsAlertas(res) {
     <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>
     <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>
     <div id="at-cn" class="at-pane">${pCN}${pREA}</div>
-    <div id="at-v" class="at-pane">${pV}</div>`;
+    <div id="at-v" class="at-pane">${pV}</div>
+    <div id="at-es" class="at-pane">${pEs}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2831,7 +2885,8 @@ function swAt(btn, id) {
 // La fiabilidad de la fuente se propone (fuente oficial = A); la credibilidad del dato la valora siempre la persona de J2.
 const ALERTA_FUENTES = { 'at-a': 'AEMET (avisos meteorológicos)', 'at-c': 'Consejo de Seguridad Nuclear (sucesos)', 'at-i': 'Instituto Geográfico Nacional (sismología)',
   'at-p': 'Protección Civil (noticias)', 'at-g': 'GDACS (alertas rojas)', 'at-ce': 'Copernicus EMS (activaciones)', 'at-s': 'Ministerio de Sanidad / AESAN (alertas alimentarias)',
-  'at-e': 'Red Eléctrica de España (demanda)', 'at-b': 'Puertos del Estado (PORTUS, boyas)', 'at-al': 'AEMET (boletín de aludes)', 'at-cn': 'Consejo de Seguridad Nuclear (estados operativos y red REA)' };
+  'at-e': 'Red Eléctrica de España (demanda)', 'at-b': 'Puertos del Estado (PORTUS, boyas)', 'at-al': 'AEMET (boletín de aludes)', 'at-cn': 'Consejo de Seguridad Nuclear (estados operativos y red REA)',
+  'at-v': 'Gobierno de Canarias (PEVOLCA, semáforo volcánico)', 'at-es': 'AEMET Tiempo Espacial / NOAA SWPC (escalas del tiempo espacial)' };
 function alertasBotonJ2(raiz) {
   raiz.querySelectorAll('.at-pane').forEach(p => {
     const fuente = ALERTA_FUENTES[p.id] || 'Fuente oficial';
@@ -2890,6 +2945,9 @@ function renderAlertas(data) {
     try { pintarCentralesMapa(cn); } catch (_) {}
     const rea = (data.csnRed && data.csnRed.rea) || null;
     try { pintarReaMapa(rea); } catch (_) {}
+    const es = data.espacio || null;
+    const esK = es ? ['R', 'S', 'G'].reduce((b, k) => ((es.actual[k].n || 0) > (b.n || 0) ? { k, n: es.actual[k].n } : b), { k: '', n: 0 }) : null;
+    const esTxt = es ? (es.actual.R.n === null && es.actual.S.n === null && es.actual.G.n === null ? 'Espacio: solo previsión' : (esK.n ? 'Espacio: ' + esK.k + esK.n : 'Espacio: sin actividad')) : 'Espacio s/d';
     const vo = data.volcan || null;
     try { pintarVolcanMapa(vo); } catch (_) {}
     const vMax = vo ? vo.islas.reduce((m, i) => Math.max(m, i.nivel || 0), 0) : 0;
@@ -2909,7 +2967,8 @@ function renderAlertas(data) {
       `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' en nivel '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>` +
       `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>` +
       `<button class="ds-chip${(cnFuera||nReaEl)?' info-b':((cnTot||rea)?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${(cnTot||rea)?[cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'', rea?(nReaEl?nReaEl+' estación'+(nReaEl>1?'es':'')+' REA elevada'+(nReaEl>1?'s':''):'REA normal'):''].filter(Boolean).join(' · '):'Red CSN s/d'}</button>` +
-      `<button class="ds-chip${vMax>=2?' warn':(vMax===1?' info-b':(vo?' ok':''))}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[11],'at-v')">🌋 ${esc(vTxt)}</button>`;
+      `<button class="ds-chip${vMax>=2?' warn':(vMax===1?' info-b':(vo?' ok':''))}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[11],'at-v')">🌋 ${esc(vTxt)}</button>` +
+      `<button class="ds-chip${esK && esK.n >= 3 ? ' warn' : (esK && esK.n >= 1 ? ' info-b' : (es ? ' ok' : ''))}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[12],'at-es')">🛰 ${esc(esTxt)}</button>`;
   }
 }
 
