@@ -1218,6 +1218,7 @@ body.gas-lento #gas-pill{display:flex}
     <div class="mod-tabs">
       <button class="mod-tab active" id="tab-dir" onclick="cambiarTabFuentes('dir')">📋 Directorio completo</button>
       <button class="mod-tab" id="tab-inc-fte" onclick="cambiarTabFuentes('inc')">🔗 Fuentes del incidente activo</button>
+      <button class="mod-tab" id="tab-dep" onclick="cambiarTabFuentes('dep')">🛡 Dependencias policiales</button>
     </div>
     <!-- Filtros directorio -->
     <div id="fte-panel-dir">
@@ -1255,6 +1256,15 @@ body.gas-lento #gas-pill{display:flex}
         </select>
       </div>
       <div id="lista-fuentes-dir"><div class="empty"><div class="ei">👥</div><div class="em">Cargando directorio...</div></div></div>
+    </div>
+    <!-- Dependencias de Guardia Civil y Policía Nacional -->
+    <div id="fte-panel-dep" style="display:none">
+      <div class="fx ai g8 fw" style="margin-bottom:12px">
+        <input id="dep-q" type="text" placeholder="Buscar por municipio, provincia, unidad, código postal o teléfono..." style="flex:1" oninput="depFiltrar()">
+        <select id="dep-cuerpo" onchange="depFiltrar()"><option value="">Ambos cuerpos</option><option>Guardia Civil</option><option>Policía Nacional</option></select>
+        <button class="btn btn-gh" onclick="depActualizar()" title="Volver a descargar los listados oficiales">↻ Actualizar</button>
+      </div>
+      <div id="lista-dep"></div>
     </div>
     <!-- Fuentes del incidente -->
     <div id="fte-panel-inc" style="display:none">
@@ -1923,6 +1933,96 @@ function pintarReaMapa(rea) {
   });
 }
 
+// ── Dependencias de la Guardia Civil y la Policía Nacional (datos abiertos del Ministerio del Interior) ──
+const DEP = { datos: null, cargando: false, esperando: [], meta: null };
+function depCargar(cb, forzar) {
+  if (DEP.datos && !forzar) { cb && cb(); return; }
+  if (cb) DEP.esperando.push(cb);
+  if (DEP.cargando) return;
+  DEP.cargando = true;
+  gas('getDependencias', forzar ? { forzar: true } : {}, r => {
+    DEP.cargando = false;
+    DEP.datos = (r.data || []).map(a => ({ cuerpo: a[0], unidad: a[1], dir: a[2], mun: a[3], cp: a[4], prov: a[5], tel: a[6], lat: a[7], lon: a[8] }));
+    DEP.meta = { actualizado: r.actualizado || '', estado: r.estado || null };
+    const l = DEP.esperando.splice(0); l.forEach(f => { try { f(); } catch (_) {} });
+  }, () => { DEP.cargando = false; DEP.esperando.length = 0; }, 120000);
+}
+// Guardia Civil: triángulo verde. Policía Nacional: escudo azul. Distintos de los círculos (boyas), cuadrados (centrales) y rombos (REA).
+function depIcono(d) {
+  const gc = d.cuerpo === 'Guardia Civil';
+  const forma = gc ? 'polygon(50% 0,100% 100%,0 100%)' : 'polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)';
+  return L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8],
+    html: `<div style="width:16px;height:16px;background:${gc ? '#166534' : '#1d4ed8'};clip-path:${forma};border:0;box-shadow:0 0 0 1px #fff"></div>` });
+}
+function depPopup(d) {
+  const tel = String(d.tel || '').replace(/[^\d+]/g, '');
+  return `<div style="min-width:210px;font-size:13px"><div style="font-weight:700;color:#0F3460">${esc(d.cuerpo)}</div>
+    <div style="font-weight:600">${esc(d.unidad)}</div>
+    <div>${esc(d.dir)}${d.cp ? ' · ' + esc(d.cp) : ''}</div><div>${esc(d.mun)}${d.prov ? ' (' + esc(d.prov) + ')' : ''}</div>
+    ${tel ? `<div>Tel. <a href="tel:${esc(tel)}">${esc(d.tel)}</a></div>` : ''}
+    <div style="font-size:11.5px;color:#6b7280;margin-top:4px">Fuente: Ministerio del Interior</div></div>`;
+}
+const DEP_ZOOM_MIN = 9, DEP_MAX = 400;
+// Capa de un mapa: solo pinta las dependencias visibles y a partir de cierto zoom, para que el mapa no se sature.
+function crearCapaDependencias(mapa) {
+  const g = L.layerGroup();
+  let avisado = false;
+  const pintar = () => {
+    g.clearLayers();
+    if (!mapa.hasLayer(g) || !DEP.datos) return;
+    if (mapa.getZoom() < DEP_ZOOM_MIN) { if (!avisado) { avisado = true; toast('Acerca el mapa (zoom ' + DEP_ZOOM_MIN + ' o más) para ver las dependencias', 'info'); } return; }
+    const b = mapa.getBounds().pad(0.1); let n = 0;
+    for (const d of DEP.datos) {
+      if (d.lat == null || !b.contains([d.lat, d.lon])) continue;
+      if (n++ >= DEP_MAX) { toast('Hay muchas dependencias a la vista: acerca más el mapa para ver todas', 'info'); break; }
+      g.addLayer(L.marker([d.lat, d.lon], { icon: depIcono(d), title: d.unidad }).bindPopup(depPopup(d)));
+    }
+  };
+  mapa.on('moveend zoomend', pintar);
+  g.on('add', () => { avisado = false; depCargar(pintar); });
+  g.on('remove', () => g.clearLayers());
+  return g;
+}
+const DEP_ETQ = '🛡 Dependencias de Guardia Civil y Policía Nacional';
+var _depPanel = null;
+function pintarDepPanel() {
+  if (typeof L === 'undefined' || !_mapaDash || _depPanel) return;
+  _depPanel = crearCapaDependencias(_mapaDash);
+  _capaPanel(_depPanel, DEP_ETQ);
+}
+
+// Pestaña «Dependencias» de Fuentes oficiales
+function depPestana() {
+  const c = document.getElementById('lista-dep'); if (!c) return;
+  c.innerHTML = '<div class="empty"><div class="ei">🛡</div><div class="em">Cargando dependencias…</div></div>';
+  depCargar(() => depFiltrar());
+}
+function depFiltrar() {
+  const c = document.getElementById('lista-dep'); if (!c || !DEP.datos) return;
+  const q = (document.getElementById('dep-q').value || '').trim().toLowerCase();
+  const cu = document.getElementById('dep-cuerpo').value;
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const qn = norm(q);
+  const l = DEP.datos.filter(d => (!cu || d.cuerpo === cu) && (!qn || norm([d.unidad, d.mun, d.prov, d.dir, d.cp, d.tel].join(' ')).includes(qn)));
+  const gc = DEP.datos.filter(d => d.cuerpo === 'Guardia Civil').length, pn = DEP.datos.length - gc;
+  const est = DEP.meta && DEP.meta.estado;
+  const pnAv = est && est.pn && est.pn !== 'ok' ? `<div class="info-box" style="margin-bottom:8px">Policía Nacional: no se ha podido leer su listado (${esc(String(est.pn).slice(0, 160))}). Consulta su <a href="https://www.policia.es/_es/catalogo_de_datos.php" target="_blank" rel="noopener noreferrer">catálogo oficial</a>.</div>` : '';
+  const sinMapa = DEP.datos.filter(d => d.lat == null).length;
+  c.innerHTML = pnAv + `<div style="font-size:13px;color:var(--muted);margin-bottom:8px">${l.length} de ${DEP.datos.length} dependencias (Guardia Civil ${gc}, Policía Nacional ${pn})${sinMapa ? ' · ' + sinMapa + ' sin coordenadas utilizables (no salen en el mapa)' : ''}${DEP.meta && DEP.meta.actualizado ? ' · datos descargados el ' + esc(DEP.meta.actualizado) : ''}</div>` +
+    (l.length ? l.slice(0, 100).map(d => {
+      const tel = String(d.tel || '').replace(/[^\d+]/g, '');
+      return `<div class="alert-card" style="margin-bottom:6px"><div style="font-weight:600;font-size:14px">${d.cuerpo === 'Guardia Civil' ? '🟢' : '🔵'} ${esc(d.unidad)}</div>
+        <div style="font-size:13px;color:var(--muted)">${esc(d.cuerpo)} · ${esc(d.dir)}${d.cp ? ' · ' + esc(d.cp) : ''} · ${esc(d.mun)}${d.prov ? ' (' + esc(d.prov) + ')' : ''}</div>
+        <div style="font-size:13px">${tel ? `Tel. <a href="tel:${esc(tel)}">${esc(d.tel)}</a>` : ''}${tel && d.lat != null ? ' · ' : ''}${d.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${d.lat}&mlon=${d.lon}#map=17/${d.lat}/${d.lon}" target="_blank" rel="noopener noreferrer">Ver en el mapa</a>` : ''}</div></div>`;
+    }).join('') + (l.length > 100 ? `<div style="font-size:13px;color:var(--muted);padding:6px 0">Se muestran las 100 primeras. Afina la búsqueda para ver el resto.</div>` : '')
+    : '<div class="empty"><div class="ei">🔍</div><div class="em">Ninguna dependencia coincide con la búsqueda</div></div>') +
+    `<div style="font-size:12px;color:var(--muted);padding-top:6px">Fuente: Ministerio del Interior. Guardia Civil: datos abiertos publicados en <a href="https://datos.gob.es/catalogo/e00003801-dependencias-de-atencion-a-la-ciudadania-de-la-guardia-civil" target="_blank" rel="noopener noreferrer">datos.gob.es</a>. Policía Nacional: listado de dependencias de su <a href="https://sede.policia.gob.es/portalCiudadano/_es/dependencias_localizador.php" target="_blank" rel="noopener noreferrer">sede electrónica</a>. Comprueba el teléfono oficial antes de usarlo en una gestión urgente.</div>`;
+}
+function depActualizar() {
+  toast('Descargando los listados oficiales… puede tardar unos segundos', 'info');
+  DEP.datos = null; depCargar(() => { toast('Dependencias actualizadas', 'ok'); depFiltrar(); }, true);
+}
+
 // ── Puntos SAIH del MITECO (embalses, ríos y pluviómetros) en los mapas ──
 // Son imágenes de un servicio WMS abierto del Ministerio. Muestran dónde están los puntos de control; los valores en tiempo real
 // los publica cada confederación en su SAIH, a cuyo enlace oficial remite el popup al pulsar sobre un punto.
@@ -1959,7 +2059,7 @@ function pintarSaihPanel() {
 }
 
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarSaihPanel(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarSaihPanel(); pintarDepPanel(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
@@ -1974,6 +2074,7 @@ function inicializarMapaDashboard(datosIniciales) {
   pintarCentralesMapa();
   pintarReaMapa();
   pintarSaihPanel();
+  pintarDepPanel();
 }
 
 function actualizarMapaDashboard() {
@@ -5470,8 +5571,11 @@ function cambiarTabFuentes(tab) {
   _tabFuentes = tab;
   document.getElementById('tab-dir').classList.toggle('active',    tab === 'dir');
   document.getElementById('tab-inc-fte').classList.toggle('active', tab === 'inc');
+  document.getElementById('tab-dep').classList.toggle('active', tab === 'dep');
   document.getElementById('fte-panel-dir').style.display = tab === 'dir' ? 'block' : 'none';
   document.getElementById('fte-panel-inc').style.display = tab === 'inc' ? 'block' : 'none';
+  document.getElementById('fte-panel-dep').style.display = tab === 'dep' ? 'block' : 'none';
+  if (tab === 'dep') { depPestana(); return; }
 
   if (tab === 'dir') {
     if (!_todasFuentes.length) {
@@ -6702,6 +6806,8 @@ function mpIniciarMapa() {
   _etqCtl.on('add', () => document.getElementById('mapa-inc').classList.remove('mp-sin-etq'));
   _etqCtl.on('remove', () => document.getElementById('mapa-inc').classList.add('mp-sin-etq'));
   MP.tmp = L.layerGroup().addTo(MP.map);
+  MP.dep = crearCapaDependencias(MP.map);
+  MP.ctlCapas.addOverlay(MP.dep, DEP_ETQ);
   MP.saih = saihCapasWms();
   Object.keys(MP.saih).forEach(k => MP.ctlCapas.addOverlay(MP.saih[k], SAIH_ETQ[k]));
   MP.map.on('click', e => { if (MP.borr) mpClickMapa(e.latlng); else saihClic(MP.map, MP.saih, e); });
