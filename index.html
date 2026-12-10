@@ -1907,6 +1907,29 @@ function pintarCentralesMapa(csnRed) {
   });
 }
 
+// ── Semáforo volcánico de Canarias (PEVOLCA) ──
+const VOLC_COL = { verde: '#16a34a', amarillo: '#eab308', naranja: '#f97316', rojo: '#dc2626' };
+var _capaVolcan = null;
+// Marcador con forma de volcán (trapecio), distinto de círculos, cuadrados, rombos, triángulos y escudos de las demás capas
+function pintarVolcanMapa(vol) {
+  if (typeof L === 'undefined' || !_mapaDash) return;
+  if (!_capaVolcan) {
+    _capaVolcan = L.layerGroup().addTo(_mapaDash);
+    _capaPanel(_capaVolcan, '🌋 Semáforo volcánico (PEVOLCA)');
+  }
+  _capaVolcan.clearLayers();
+  ((vol && vol.islas) || []).forEach(i => {
+    if (i.lat == null || i.lon == null) return;
+    const col = VOLC_COL[i.color] || '#6b7280';
+    const icono = L.divIcon({ className: '', iconSize: [24, 20], iconAnchor: [12, 10], popupAnchor: [0, -10],
+      html: `<div data-color="${col}" style="width:24px;height:20px;background:${col};clip-path:polygon(32% 0,68% 0,100% 100%,0 100%);box-shadow:0 0 0 1px #fff"></div>` });
+    L.marker([i.lat, i.lon], { icon: icono, title: i.isla }).bindPopup(
+      `<div style="min-width:200px"><div style="font-weight:700;font-size:14px;color:#0F3460">🌋 ${esc(i.isla)}: semáforo ${esc(i.color)}</div>
+       ${i.situacion ? `<div style="font-size:13px">${esc(i.situacion)}</div>` : ''}${i.direccion ? `<div style="font-size:13px">Dirección: ${esc(i.direccion)}</div>` : ''}
+       <div style="font-size:12px;color:#6B7280;margin-top:3px">Fuente: Gobierno de Canarias (PEVOLCA)${vol.leido ? ' · leído el ' + esc(vol.leido) : ''}</div></div>`).addTo(_capaVolcan);
+  });
+}
+
 // ── Red REA del CSN (tasa de dosis gamma) en el mapa del panel: rombos pequeños, capa apagada por defecto ──
 var _reaUlt = [];
 var _capaRea = null;
@@ -2662,6 +2685,8 @@ function _tabsAlertas(res) {
   const nB = boyas.filter(b => b.nivel >= 1).length;
   const aludes = res.aludes || [];
   const nAl = aludes.filter(a => a.grado >= 3).length;
+  const volc = res.volcan || null;
+  const nV = volc ? volc.islas.filter(i => i.nivel >= 1).length : 0;
   const cnuc = (res.csnRed && res.csnRed.estados) || null;
   const reaD = (res.csnRed && res.csnRed.rea) || null;
   const nRea = reaD ? reaD.estaciones.filter(s => s.nivel >= 1).length : 0;
@@ -2752,6 +2777,13 @@ function _tabsAlertas(res) {
       <div class="alert-card cnuc${nRea ? ' parada' : ''}"><div style="font-size:13px;color:var(--muted);margin-bottom:4px">${rs.nOp} de ${rs.n} estaciones con dato${rs.max ? ' · máxima <span class="mono">' + fr(rs.max.tasa) + ' nSv/h</span> en ' + esc(rs.max.nombre) : ''}${rs.mediana != null ? ' · mediana <span class="mono">' + fr(rs.mediana) + ' nSv/h</span>' : ''}${nRea ? ' · <b>' + nRea + ' por encima de lo habitual</b>' : ' · ninguna por encima de lo habitual'}</div>${filas}${sinDato.length ? `<div style="font-size:12px;color:var(--muted);margin-top:4px">Sin dato válido: ${sinDato.slice(0, 12).map(s => esc(s.nombre)).join(', ')}${sinDato.length > 12 ? ' y ' + (sinDato.length - 12) + ' más' : ''}</div>` : ''}</div>
       <div style="font-size:12px;color:var(--muted);padding-top:4px">Fuente: Red de Estaciones Automáticas (REA) del CSN, en tiempo real (<a href="${esc(reaD.url)}" target="_blank" rel="noopener" style="color:#15803d">abrir mapa REA</a>). El fondo natural cambia según la zona (granito, altitud) y sube con la lluvia, por eso ARGOS compara cada estación con su propio valor habitual (criterio de ARGOS, no del CSN): se marca cuando supera ese valor en 75 nSv/h y un 50 %. Una estación puede fallar: confirmar siempre con el CSN. Las estaciones se ven en el mapa del panel, en la capa «◆ Red REA» (apagada por defecto).</div>`;
   })() : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo consultar la red REA del CSN</div>';
+  // Contenido semáforo volcánico de Canarias
+  const pV = volc
+    ? volc.islas.map(i => `<div class="alert-card" style="border-left:4px solid ${VOLC_COL[i.color] || '#6b7280'}"><div style="font-weight:600;font-size:14px">🌋 ${esc(i.isla)} · semáforo <span style="color:${VOLC_COL[i.color] || 'inherit'};font-weight:800;text-transform:uppercase">${esc(i.color)}</span></div>
+        <div style="font-size:13px;color:var(--muted)">${[i.situacion, i.direccion ? 'Dirección de la emergencia: ' + i.direccion : ''].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('') +
+      `<div style="font-size:13px;margin-top:6px">El color lo decide el Gobierno de Canarias, con el asesoramiento del comité científico del PEVOLCA, y no es un indicador automático de actividad. Lectura de la <a href="${esc(urlSegura(volc.url))}" target="_blank" rel="noopener noreferrer" style="color:#0369a1">página oficial</a>${volc.leido ? ' el ' + esc(volc.leido) : ''}.</div>
+       <div class="info-box" style="margin-top:8px">Resto de islas: no hay un servicio oficial equivalente que ARGOS pueda leer. El Gobierno de Canarias indicó en julio de 2026 que el semáforo solo estaba activado en La Palma. Para Tenerife y las demás islas, consulta:<br>${(volc.enlaces || []).map(e => `· <a href="${esc(urlSegura(e.u))}" target="_blank" rel="noopener noreferrer" style="color:#0369a1">${esc(e.t)}</a>`).join('<br>')}</div>`
+    : '<div style="font-size:14px;color:var(--muted);padding:8px 0">No se pudo leer el semáforo volcánico · <a href="https://www.gobiernodecanarias.org/infovolcanlapalma/semaforo/" target="_blank" rel="noopener noreferrer" style="color:#0369a1">Ver la página oficial</a></div>';
   // Contenido boletines de aludes (AEMET)
   const pAl = aludes.length
     ? aludes.map(a => {
@@ -2772,6 +2804,7 @@ function _tabsAlertas(res) {
       <button class="at-tab${first==='bt'?' active':''}" onclick="swAt(this,'at-b')">🌊 Boyas${badge(nB,'alerta')}</button>
       <button class="at-tab${first==='alt'?' active':''}" onclick="swAt(this,'at-al')">🏔 Aludes${badge(nAl,'alerta')}</button>
       <button class="at-tab" onclick="swAt(this,'at-cn')">☢️ Red CSN${badge(nCN,'gris')}</button>
+      <button class="at-tab" onclick="swAt(this,'at-v')">🌋 Volcanes${badge(nV,'alerta')}</button>
     </div>
     <div id="at-a" class="at-pane${first==='at'?' active':''}">${pA}</div>
     <div id="at-c" class="at-pane${first==='ct'?' active':''}">${pC}</div>
@@ -2783,7 +2816,8 @@ function _tabsAlertas(res) {
     <div id="at-e" class="at-pane${first==='et'?' active':''}">${pE}</div>
     <div id="at-b" class="at-pane${first==='bt'?' active':''}">${pB}</div>
     <div id="at-al" class="at-pane${first==='alt'?' active':''}">${pAl}</div>
-    <div id="at-cn" class="at-pane">${pCN}${pREA}</div>`;
+    <div id="at-cn" class="at-pane">${pCN}${pREA}</div>
+    <div id="at-v" class="at-pane">${pV}</div>`;
 }
 function swAt(btn, id) {
   const root = document.getElementById('ext-alerts');
@@ -2856,6 +2890,10 @@ function renderAlertas(data) {
     try { pintarCentralesMapa(cn); } catch (_) {}
     const rea = (data.csnRed && data.csnRed.rea) || null;
     try { pintarReaMapa(rea); } catch (_) {}
+    const vo = data.volcan || null;
+    try { pintarVolcanMapa(vo); } catch (_) {}
+    const vMax = vo ? vo.islas.reduce((m, i) => Math.max(m, i.nivel || 0), 0) : 0;
+    const vTxt = vo ? (vo.islas.filter(i => i.nivel >= 1).map(i => i.isla + ' ' + i.color).join(', ') || 'Volcanes: verde') : 'Volcanes s/d';
     const nReaEl = rea ? rea.estaciones.filter(s => s.nivel >= 1).length : 0;
     const cnTot = cn ? cn.unidades.length : 0, cnFuera = cn ? cn.unidades.filter(u => u.nivel >= 1).length : 0;
     const alMax = al.reduce((m, a) => Math.max(m, a.grado || 0), 0);
@@ -2870,7 +2908,8 @@ function renderAlertas(data) {
       `<button class="ds-chip${enAlerta?' warn':(en&&en.estado==='ok'?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[7],'at-e')">🔌 ${enAlerta?(en.estado==='critico'?'Demanda: caída brusca':'Demanda anómala'):(en&&en.estado==='ok'?'Red eléctrica OK':'Red eléctrica s/d')}</button>` +
       `<button class="ds-chip${nB?' warn':(bo.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[8],'at-b')">🌊 ${nB?nB+' boya'+(nB>1?'s':'')+' en nivel '+['','amarillo','naranja','rojo'][bMax]:(bo.length?'Mar en calma':'Boyas s/d')}</button>` +
       `<button class="ds-chip${alMax>=3?' warn':(al.length?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[9],'at-al')">🏔 ${al.length?'Aludes: peligro '+alMax:'Sin boletín de aludes'}</button>` +
-      `<button class="ds-chip${(cnFuera||nReaEl)?' info-b':((cnTot||rea)?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${(cnTot||rea)?[cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'', rea?(nReaEl?nReaEl+' estación'+(nReaEl>1?'es':'')+' REA elevada'+(nReaEl>1?'s':''):'REA normal'):''].filter(Boolean).join(' · '):'Red CSN s/d'}</button>`;
+      `<button class="ds-chip${(cnFuera||nReaEl)?' info-b':((cnTot||rea)?' ok':'')}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[10],'at-cn')">☢️ ${(cnTot||rea)?[cnTot?(cnFuera?cnFuera+' unidad'+(cnFuera>1?'es':'')+' fuera de marcha':'Centrales en marcha'):'', rea?(nReaEl?nReaEl+' estación'+(nReaEl>1?'es':'')+' REA elevada'+(nReaEl>1?'s':''):'REA normal'):''].filter(Boolean).join(' · '):'Red CSN s/d'}</button>` +
+      `<button class="ds-chip${vMax>=2?' warn':(vMax===1?' info-b':(vo?' ok':''))}" onclick="swAt(document.querySelectorAll('#ext-alerts .at-tab')[11],'at-v')">🌋 ${esc(vTxt)}</button>`;
   }
 }
 
