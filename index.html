@@ -1816,6 +1816,12 @@ function renderizarMarcadores(incs) {
 var _boyasUlt = [];
 var _capaBoyas = null;
 var _ctlBoyas = null;
+// Un solo selector de capas para el mapa del panel
+function _capaPanel(capa, etiqueta) {
+  if (!_mapaDash) return;
+  if (!_ctlBoyas) _ctlBoyas = L.control.layers(null, {}, { collapsed: true, position: 'topright' }).addTo(_mapaDash);
+  _ctlBoyas.addOverlay(capa, etiqueta);
+}
 var BOYA_COL = ['#16a34a', '#eab308', '#f97316', '#dc2626'];
 // Barra con la altura de ola (Hm0 y Hmax) frente a los umbrales amarillo, naranja y rojo de la boya.
 function _boyaBarra(b) {
@@ -1837,7 +1843,7 @@ function pintarBoyasMapa(boyas) {
   if (typeof L === 'undefined' || !_mapaDash) return;
   if (!_capaBoyas) {
     _capaBoyas = L.layerGroup().addTo(_mapaDash);
-    _ctlBoyas = L.control.layers(null, { '🌊 Boyas (Puertos del Estado)': _capaBoyas }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+    _capaPanel(_capaBoyas, '🌊 Boyas (Puertos del Estado)');
   }
   _capaBoyas.clearLayers();
   const fn = x => String(x).replace('.', ',');
@@ -1866,8 +1872,7 @@ function pintarCentralesMapa(csnRed) {
   if (typeof L === 'undefined' || !_mapaDash) return;
   if (!_capaCentrales) {
     _capaCentrales = L.layerGroup().addTo(_mapaDash);
-    if (_ctlBoyas) _ctlBoyas.addOverlay(_capaCentrales, '☢ Centrales nucleares (CSN)');
-    else L.control.layers(null, { '☢ Centrales nucleares (CSN)': _capaCentrales }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+    _capaPanel(_capaCentrales, '☢ Centrales nucleares (CSN)');
   }
   _capaCentrales.clearLayers();
   const plantas = {};
@@ -1898,8 +1903,7 @@ function pintarReaMapa(rea) {
   if (typeof L === 'undefined' || !_mapaDash) return;
   if (!_capaRea) {
     _capaRea = L.layerGroup();
-    if (_ctlBoyas) _ctlBoyas.addOverlay(_capaRea, '◆ Red REA del CSN (tasa de dosis)');
-    else L.control.layers(null, { '◆ Red REA del CSN (tasa de dosis)': _capaRea }, { collapsed: false, position: 'topright' }).addTo(_mapaDash);
+    _capaPanel(_capaRea, '◆ Red REA del CSN (tasa de dosis)');
   }
   _capaRea.clearLayers();
   const fn = x => String(x).replace('.', ',');
@@ -1916,8 +1920,43 @@ function pintarReaMapa(rea) {
   });
 }
 
+// ── Puntos SAIH del MITECO (embalses, ríos y pluviómetros) en los mapas ──
+// Son imágenes de un servicio WMS abierto del Ministerio. Muestran dónde están los puntos de control; los valores en tiempo real
+// los publica cada confederación en su SAIH, a cuyo enlace oficial remite el popup al pulsar sobre un punto.
+const SAIH_WMS = 'https://gis.miteco.gob.es/geoserver/agua/';
+const SAIH_ETQ = { embalses: '💧 Embalses (SAIH, MITECO)', rios: '〰 Aforos de ríos (SAIH, MITECO)', lluvia: '🌧 Pluviómetros (SAIH, MITECO)' };
+function saihCapasWms() {
+  const mk = capa => L.tileLayer.wms(SAIH_WMS + capa + '/wms', { layers: capa, format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.9,
+    attribution: 'SAIH © Ministerio para la Transición Ecológica y el Reto Demográfico' });
+  return { embalses: mk('embalses_et'), rios: mk('caudales_et'), lluvia: mk('pluviometros_et') };
+}
+// Al pulsar sobre el mapa con alguna capa SAIH encendida, busca los puntos cercanos y los muestra en un popup
+function saihClic(mapa, capas, e) {
+  const act = Object.keys(capas).filter(k => mapa.hasLayer(capas[k]));
+  if (!act.length) return;
+  const rad = 12 * 360 / (256 * Math.pow(2, mapa.getZoom()));
+  const pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('<div style="font-size:13px">Buscando puntos de control…</div>').openOn(mapa);
+  gas('getPuntoSaih', { lat: e.latlng.lat, lon: e.latlng.lng, rad, capas: act }, r => {
+    const l = r.data || [];
+    const ic = { embalses: '💧', rios: '〰', lluvia: '🌧' };
+    pop.setContent(l.length
+      ? `<div style="min-width:230px;max-height:260px;overflow:auto">${l.map(p => `<div style="padding:5px 0;border-bottom:1px solid #e5e7eb"><div style="font-weight:700;font-size:13.5px;color:#0F3460">${ic[p.capa] || ''} ${esc(p.nombre)}</div>
+          <div style="font-size:12.5px;color:#4b5563">${esc(p.tipo)} · ${esc(p.cuenca)}${p.protCivil ? ' · <b>punto de interés para Protección Civil</b>' : ''}</div>
+          <div style="font-size:12.5px"><a href="${esc(urlSegura(p.enlace))}" target="_blank" rel="noopener noreferrer">Ver valores en el SAIH oficial →</a></div></div>`).join('')}
+        <div style="font-size:11.5px;color:#6b7280;margin-top:4px">ARGOS muestra la ubicación; el valor en tiempo real lo publica cada cuenca.</div></div>`
+      : '<div style="font-size:13px">No hay puntos de control en el lugar pulsado. Acércate más o pulsa justo sobre un punto.</div>');
+  }, () => pop.setContent('<div style="font-size:13px">No se pudo consultar el servicio del MITECO.</div>'));
+}
+var _saihPanel = null;
+function pintarSaihPanel() {
+  if (typeof L === 'undefined' || !_mapaDash || _saihPanel) return;
+  _saihPanel = saihCapasWms();
+  Object.keys(_saihPanel).forEach(k => _capaPanel(_saihPanel[k], SAIH_ETQ[k]));
+  _mapaDash.on('click', e => saihClic(_mapaDash, _saihPanel, e));
+}
+
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarSaihPanel(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
     .setView([40.4637, -3.7492], 6);
@@ -1931,6 +1970,7 @@ function inicializarMapaDashboard(datosIniciales) {
   pintarBoyasMapa();
   pintarCentralesMapa();
   pintarReaMapa();
+  pintarSaihPanel();
 }
 
 function actualizarMapaDashboard() {
@@ -6622,7 +6662,9 @@ function mpIniciarMapa() {
   _etqCtl.on('add', () => document.getElementById('mapa-inc').classList.remove('mp-sin-etq'));
   _etqCtl.on('remove', () => document.getElementById('mapa-inc').classList.add('mp-sin-etq'));
   MP.tmp = L.layerGroup().addTo(MP.map);
-  MP.map.on('click', e => mpClickMapa(e.latlng));
+  MP.saih = saihCapasWms();
+  Object.keys(MP.saih).forEach(k => MP.ctlCapas.addOverlay(MP.saih[k], SAIH_ETQ[k]));
+  MP.map.on('click', e => { if (MP.borr) mpClickMapa(e.latlng); else saihClic(MP.map, MP.saih, e); });
   MP.map.on('zoomend moveend', mpEtiquetas);
   MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
 }
