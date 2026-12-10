@@ -639,6 +639,10 @@ body.gas-lento #gas-pill{display:flex}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 015.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <span class="lbl">Vacíos</span>
     </button>
+    <button class="nb" data-v="cifras" onclick="irA('cifras')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="20" x2="20" y2="20"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>
+      <span class="lbl">Cifras</span>
+    </button>
     <div class="sb-sec">Aprendizaje</div>
     <button class="nb" data-v="lecciones" onclick="irA('lecciones')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
@@ -829,6 +833,7 @@ body.gas-lento #gas-pill{display:flex}
         <div>
           <div class="card" style="margin-bottom:14px">
             <div class="card-title">Nueva actualización</div>
+            <div id="a-cifras"></div>
             <div class="fg" style="gap:10px">
               <div class="fg"><label>Hechos verificados *</label>
                 <textarea id="a-hechos" rows="4" placeholder="Describe los hechos verificados que quieres comunicar."></textarea></div>
@@ -1289,6 +1294,23 @@ body.gas-lento #gas-pill{display:flex}
         </div>
       </div>
       <div id="vc-lista"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-cifras">
+    <div class="sh"><div class="sh-title">Cifras oficiales vigentes</div></div>
+    <div id="cif-banner" class="info-box">Selecciona un incidente para ver sus cifras oficiales.</div>
+    <div id="cif-panel" style="display:none">
+      <div class="card" style="margin-bottom:16px">
+        <div class="fx ai g12 fw">
+          <div style="flex:1;min-width:260px">
+            <div style="font-family:var(--serif);font-size:17px;font-weight:600;color:var(--primary)">Una sola referencia para cada cifra</div>
+            <div style="font-size:14.5px;color:var(--muted);margin-top:3px">Desalojados, hectáreas, carreteras cortadas, plazas de acogida… Cada cifra lleva su fuente oficial y la hora del dato. Los borradores, la nota de prensa, el desmentido, el SITREP y los informes parten de estas cifras. Si una cambia, ARGOS avisa de las publicaciones que aún citan el valor anterior.</div>
+          </div>
+          <button class="btn btn-p" onclick="cifNueva()">＋ Registrar cifra</button>
+        </div>
+      </div>
+      <div id="cif-lista"></div>
     </div>
   </section>
 
@@ -2040,7 +2062,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', vacios:'Vacíos de información', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', sitrep:'SITREP de inteligencia', vacios:'Vacíos de información', cifras:'Cifras oficiales vigentes', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -2050,7 +2072,7 @@ function irA(v) {
   document.getElementById('view-' + v)?.classList.add('active');
   document.querySelector(`[data-v="${v}"]`)?.classList.add('active');
   document.getElementById('tb-title').textContent = TITULOS[v] || v;
-  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep','vacios'];
+  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep','vacios','cifras'];
   if (needsInc.includes(v)) {
     if (!APP.incActivo) mostrarSelectorInc(v);
     else cargarModulo(v);
@@ -2074,6 +2096,7 @@ function cargarModulo(v) {
   if (v === 'mapa')            cargarMapaInc();
   if (v === 'sitrep')          cargarSitreps();
   if (v === 'vacios')          cargarVacios();
+  if (v === 'cifras')          cargarCifras();
   if (v === 'plantillas')      cargarPlantillas();
 }
 
@@ -3115,6 +3138,7 @@ function cargarActualizaciones() {
   mostrarPanel('act', true);
   APP.actSelId = null;
   resetDraftsPanel();
+  cifFranja();
   gas('getActualizaciones', APP.incActivo.id, res => {
     APP.acts = res.data || [];
     renderActs(APP.acts);
@@ -3243,6 +3267,7 @@ function crearActualizacion() {
   }, async res => {
     await subirFotosSiHay(res.id);
     toast('Actualización guardada', 'ok');
+    if (res.avisos_cifras && res.avisos_cifras.length) cifAvisoTexto('El texto de la actualización', res.avisos_cifras);
     document.getElementById('a-hechos').value = '';
     document.getElementById('a-fuente').value = '';
     document.getElementById('a-obj').value = '';
@@ -4180,6 +4205,149 @@ function mostrarPanel(prefix, show) {
     const hist = document.getElementById('act-panel-hist');
     if (hist && !show) hist.style.display = 'none';
   }
+}
+
+
+// ═══ CIFRAS OFICIALES VIGENTES ═══════════════════════════════
+const CIF = { lista: [], hist: {}, cad: 360 };
+const CIF_SUG = ['Personas desalojadas', 'Personas evacuadas', 'Personas atendidas', 'Personas heridas', 'Personas fallecidas', 'Personas desaparecidas',
+  'Superficie afectada (ha)', 'Perímetro controlado (%)', 'Carreteras cortadas', 'Viviendas afectadas', 'Hogares sin suministro eléctrico', 'Plazas de acogida', 'Medios terrestres', 'Medios aéreos'];
+
+function cifEdad(min) {
+  if (min == null) return '';
+  if (min < 60) return min + ' min';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h + ' h' + (m ? ' ' + m + ' min' : '');
+}
+function cifAhoraLocal() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+function cifIso(local) { const d = new Date(local); return isNaN(d.getTime()) ? '' : d.toISOString(); }
+
+function cargarCifras() {
+  const ban = document.getElementById('cif-banner'), pan = document.getElementById('cif-panel');
+  if (!APP.incActivo) { ban.style.display = 'block'; pan.style.display = 'none'; return; }
+  ban.style.display = 'none'; pan.style.display = 'block';
+  gas('getCifras', APP.incActivo.id, r => { CIF.lista = r.data || []; CIF.hist = r.historial || {}; CIF.cad = r.caducidad_min || 360; cifRender(); });
+}
+
+function cifRender() {
+  const el = document.getElementById('cif-lista');
+  if (!CIF.lista.length) {
+    el.innerHTML = '<div class="empty"><div class="ei">📊</div><div class="em">Todavía no hay cifras oficiales. Registra la primera cuando una fuente oficial la facilite (por ejemplo, las personas desalojadas según el 112).</div></div>';
+    return;
+  }
+  const cad = CIF.lista.filter(f => f.caducada).length;
+  el.innerHTML = (cad ? `<div class="info-box" style="margin-bottom:12px">⏱ ${cad} cifra(s) sin reconfirmar desde hace más de ${cifEdad(CIF.cad)} (el plazo se acorta cuanto mayor es el nivel). Reconfirmar solo requiere un clic si la fuente sigue dando el mismo dato.</div>` : '') +
+    CIF.lista.map((f, i) => cifCard(f, i)).join('');
+}
+
+function cifCard(f, i) {
+  const h = CIF.hist[f.clave] || [];
+  const enl = urlSegura(f.enlace) ? ` · <a href="${esc(urlSegura(f.enlace))}" target="_blank" rel="noopener noreferrer">ver fuente ↗</a>` : '';
+  const histHtml = h.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;color:var(--mid)">Historial (${h.length})</summary>` +
+    h.map(x => `<div style="font-size:13px;color:var(--muted);padding:3px 0;border-top:1px solid var(--border)"><b>${esc(x.valor)}${x.unidad ? ' ' + esc(x.unidad) : ''}</b> · ${esc(x.estado)} · dato de ${esc(x.hora_dato)} · ${esc(x.fuente)}${x.motivo ? ' · «' + esc(x.motivo) + '»' : ''} · ${esc(x.operador || 'sin identificar')}</div>`).join('') + '</details>' : '';
+  return `<div class="card" style="margin-bottom:12px;${f.caducada ? 'border-left:4px solid var(--alert,#d97706)' : ''}">
+    <div class="fx ai g12 fw">
+      <div style="flex:1;min-width:240px">
+        <div style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">${esc(f.concepto)}</div>
+        <div style="font-family:var(--serif);font-size:30px;font-weight:700;color:var(--primary);line-height:1.15">${esc(f.valor)}${f.unidad ? ' <span style="font-size:16px;font-weight:500">' + esc(f.unidad) + '</span>' : ''}</div>
+        <div style="font-size:14px;color:var(--mid);margin-top:2px">Fuente: ${esc(f.fuente)}${enl}</div>
+        <div style="font-size:13px;color:var(--muted);margin-top:2px">Dato de ${esc(f.hora_dato)}${f.confirmada ? ' · reconfirmada ' + esc(f.confirmada) + ' por ' + esc(f.confirmada_por || '—') : ''} · registrada por ${esc(f.operador || 'sin identificar')}</div>
+        <div style="margin-top:5px">${f.caducada ? `<span class="bx bx-a">⏱ Sin reconfirmar desde hace ${cifEdad(f.edad_min)}</span>` : `<span class="bx bx-g">Vigente · hace ${cifEdad(f.edad_min)}</span>`}</div>
+      </div>
+      <div class="fx g8 fw">
+        <button class="btn btn-p" onclick="cifNueva(${i})">Actualizar valor</button>
+        <button class="btn btn-gh" onclick="cifReconfirmar(${i})">Reconfirmar</button>
+        <button class="btn btn-gh" onclick="cifRetirar(${i})">Retirar</button>
+      </div>
+    </div>${histHtml}</div>`;
+}
+
+function cifNueva(i) {
+  const f = i !== undefined ? CIF.lista[i] : null;
+  abrirModal(f ? 'Actualizar «' + f.concepto + '»' : 'Registrar cifra oficial', `
+    <datalist id="cif-sug">${CIF_SUG.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    <div class="fg"><label>¿A qué se refiere? *</label><input id="cif-concepto" list="cif-sug" type="text" maxlength="80" value="${f ? esc(f.concepto) : ''}" ${f ? 'readonly' : ''} placeholder="Ej. Personas desalojadas"></div>
+    <div class="fx g12" style="margin-top:10px"><div class="fg" style="flex:1"><label>Valor *</label><input id="cif-valor" type="text" maxlength="40" placeholder="Ej. 450"></div>
+      <div class="fg" style="flex:1"><label>Unidad</label><input id="cif-unidad" type="text" maxlength="30" value="${f ? esc(f.unidad) : ''}" placeholder="personas, ha, km…"></div></div>
+    <div class="fg" style="margin-top:10px"><label>Fuente oficial *</label><input id="cif-fuente" type="text" maxlength="300" value="${f ? esc(f.fuente) : ''}" placeholder="Ej. Comunicado del 112 Extremadura de las 10:35"></div>
+    <div class="fg" style="margin-top:10px"><label>Enlace a la fuente (recomendado)</label><input id="cif-enlace" type="text" placeholder="https://…"></div>
+    <div class="fg" style="margin-top:10px"><label>Hora a la que la fuente da el dato</label><input id="cif-hora" type="datetime-local" value="${cifAhoraLocal()}"></div>
+    ${f ? `<div class="fg" style="margin-top:10px"><label>Motivo del cambio (opcional)</label><input id="cif-motivo" type="text" maxlength="300" placeholder="Ej. Ampliación del desalojo a Acebo"></div>
+    <div style="font-size:13px;color:var(--muted);margin-top:8px">El valor actual (${esc(f.valor)}) pasará a «Sustituida» y quedará en el historial. ARGOS te dirá qué publicaciones lo citan todavía.</div>` : ''}
+    <div style="font-size:13px;color:var(--muted);margin-top:8px">Quedará registrado a nombre de ${esc(APP.operador || 'usuario sin identificar')}.</div>`,
+    'Guardar cifra', 'btn-p', () => {
+      const v = id => document.getElementById(id).value.trim();
+      if (!v('cif-concepto') || !v('cif-valor') || !v('cif-fuente')) { toast('Faltan el concepto, el valor o la fuente', 'err'); return; }
+      const antes = f ? { valor: f.valor, unidad: f.unidad } : null;
+      gas('guardarCifra', { id_incidente: APP.incActivo.id, operador: APP.operador, concepto: v('cif-concepto'), valor: v('cif-valor'), unidad: v('cif-unidad'), fuente: v('cif-fuente'),
+        enlace: v('cif-enlace'), hora_dato: cifIso(document.getElementById('cif-hora').value), motivo: f ? v('cif-motivo') : '' }, r => {
+        cerrarModales(); toast('Cifra registrada', 'ok'); cargarCifras(); cifFranja();
+        if (r.desfasadas && r.desfasadas.length) cifDesfases(r.desfasadas, { concepto: v('cif-concepto'), nuevo: v('cif-valor') + (v('cif-unidad') ? ' ' + v('cif-unidad') : ''), antes: antes ? antes.valor + (antes.unidad ? ' ' + antes.unidad : '') : '', fuente: v('cif-fuente') });
+      });
+    });
+}
+
+function cifReconfirmar(i) {
+  const f = CIF.lista[i]; if (!f) return;
+  gas('confirmarCifra', { id_cifra: f.id, operador: APP.operador, hora_dato: new Date().toISOString() }, () => { toast('Cifra reconfirmada', 'ok'); cargarCifras(); cifFranja(); });
+}
+
+function cifRetirar(i) {
+  const f = CIF.lista[i]; if (!f) return;
+  abrirModal('Retirar «' + f.concepto + '»', `<div class="info-box" style="margin-bottom:10px">La cifra (${esc(f.valor)}) dejará de ser referencia. No se borra: queda en el historial con el motivo.</div>
+    <div class="fg"><label>Motivo *</label><input id="cif-ret" type="text" maxlength="300" placeholder="Ej. Dato erróneo; la fuente lo ha corregido"></div>`, 'Retirar cifra', 'btn-p', () => {
+    const motivo = document.getElementById('cif-ret').value.trim();
+    if (!motivo) { toast('Indica el motivo', 'err'); return; }
+    gas('retirarCifra', { id_cifra: f.id, motivo, operador: APP.operador }, r => {
+      cerrarModales(); toast('Cifra retirada', 'ok'); cargarCifras(); cifFranja();
+      if (r.desfasadas && r.desfasadas.length) cifDesfases(r.desfasadas, { concepto: f.concepto, nuevo: '', antes: f.valor, fuente: '' });
+    });
+  });
+}
+
+// Publicaciones y borradores que citan todavía una cifra antigua
+function cifDesfases(lista, ctx) {
+  CIF.ctxCorr = ctx;
+  abrirModal('Revisa estas publicaciones', `
+    <div class="info-box" style="margin-bottom:10px">${lista.length} publicación(es) o borrador(es) citan todavía <b>${esc(ctx.antes)}</b> en «${esc(ctx.concepto)}»${ctx.nuevo ? ', y la cifra vigente ahora es <b>' + esc(ctx.nuevo) + '</b>' : ''}. Comprueba si necesitan corrección.</div>
+    ${lista.map(a => `<div style="padding:6px 0;border-top:1px solid var(--border)"><div class="fx ai g8"><span class="bx ${a.estado === 'Publicado' ? 'bx-r' : 'bx-a'}">${esc(a.estado)}</span><span style="font-size:13px;color:var(--muted)">${esc(a.fecha)}</span>
+      <button class="btn btn-gh" style="margin-left:auto" onclick="cifAbrirAct('${esc(a.id)}')">↗ Abrir</button></div><div style="font-size:14px;margin-top:3px">${esc(a.extracto)}</div></div>`).join('')}`,
+    ctx.nuevo ? 'Preparar actualización de corrección' : 'Cerrar', 'btn-p', () => { cerrarModales(); if (ctx.nuevo) cifCorreccion(); });
+}
+
+function cifAbrirAct(id) { cerrarModales(); irA('actualizaciones'); setTimeout(() => abrirActDesdeHistorial(id), 800); }
+
+function cifCorreccion() {
+  const c = CIF.ctxCorr || {};
+  irA('actualizaciones');
+  setTimeout(() => {
+    cambiarTabAct('nueva');
+    const h = document.getElementById('a-hechos'), fu = document.getElementById('a-fuente');
+    if (h && !h.value) h.value = `Actualización de cifras: ${c.concepto}, ${c.nuevo}` + (c.antes ? ` (antes se indicó ${c.antes}).` : '.');
+    if (fu && !fu.value) fu.value = c.fuente || '';
+    toast('Revisa el texto y guarda la actualización', 'ok');
+  }, 800);
+}
+
+function cifAvisoTexto(quien, avisos) {
+  abrirModal('Revisa las cifras', `<div class="info-box" style="margin-bottom:10px">${esc(quien)} cita cifras que ya no son las vigentes:</div>` +
+    avisos.map(a => `<div style="padding:5px 0;border-top:1px solid var(--border);font-size:14px">• ${esc(a)}</div>`).join(''), 'Entendido', 'btn-p', cerrarModales);
+}
+
+// Franja de cifras vigentes sobre el formulario de Comunicación
+function cifFranja() {
+  const el = document.getElementById('a-cifras');
+  if (!el) return;
+  if (!APP.incActivo) { el.innerHTML = ''; return; }
+  gas('getCifras', APP.incActivo.id, r => {
+    const l = r.data || [];
+    el.innerHTML = l.length
+      ? `<div style="background:var(--bg2,#f3f6fa);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:13.5px">
+          <div style="font-weight:700;color:var(--primary);margin-bottom:3px">📊 Cifras oficiales vigentes <a href="#" onclick="irA('cifras');return false" style="font-weight:400;margin-left:6px">gestionar</a></div>
+          ${l.map(f => `<span style="display:inline-block;margin:2px 10px 2px 0">${esc(f.concepto)}: <b>${esc(f.valor)}${f.unidad ? ' ' + esc(f.unidad) : ''}</b>${f.caducada ? ' <span title="Sin reconfirmar">⏱</span>' : ''}</span>`).join('')}
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Usa estas cifras en los hechos: los borradores parten de ellas.</div></div>`
+      : '';
+  }, () => { el.innerHTML = ''; });
 }
 
 // ═══ INFORME PDF ══════════════════════════════════════════════
