@@ -257,6 +257,9 @@ body.gas-lento #gas-pill{display:flex}
 .ei{font-size:32px;margin-bottom:8px}.em{font-size:15px}
 
 /* ── ALERT CARDS ── */
+.btn-j2{display:inline-block;margin-top:6px;padding:3px 9px;font-size:12.5px;border:1px solid #0F3460;color:#0F3460;background:#fff;border-radius:6px;cursor:pointer}
+.btn-j2:hover{background:#0F3460;color:#fff}
+.btn-j2.hecho{border-color:#16a34a;color:#16a34a;background:#f0fdf4;cursor:default}
 .alert-card{padding:9px 12px;border-radius:var(--r);border:1px solid var(--border);margin-bottom:6px}
 .alert-card.rojo{border-left:3px solid var(--red);background:var(--red-bg)}
 .alert-card.naranja{border-left:3px solid var(--alert);background:var(--alert-bg)}
@@ -2688,10 +2691,46 @@ function swAt(btn, id) {
   btn.classList.add('active');
   document.getElementById(id)?.classList.add('active');
 }
+// ── Alerta externa → dato de J2 con un clic ──
+// Cada tarjeta de alerta lleva un botón que abre el registro de dato con el texto, la fuente oficial y el enlace ya rellenados.
+// La fiabilidad de la fuente se propone (fuente oficial = A); la credibilidad del dato la valora siempre la persona de J2.
+const ALERTA_FUENTES = { 'at-a': 'AEMET (avisos meteorológicos)', 'at-c': 'Consejo de Seguridad Nuclear (sucesos)', 'at-i': 'Instituto Geográfico Nacional (sismología)',
+  'at-p': 'Protección Civil (noticias)', 'at-g': 'GDACS (alertas rojas)', 'at-ce': 'Copernicus EMS (activaciones)', 'at-s': 'Ministerio de Sanidad',
+  'at-e': 'Red Eléctrica de España (demanda)', 'at-b': 'Puertos del Estado (PORTUS, boyas)', 'at-al': 'AEMET (boletín de aludes)', 'at-cn': 'Consejo de Seguridad Nuclear (estados operativos y red REA)' };
+function alertasBotonJ2(raiz) {
+  raiz.querySelectorAll('.at-pane').forEach(p => {
+    const fuente = ALERTA_FUENTES[p.id] || 'Fuente oficial';
+    p.querySelectorAll('.alert-card').forEach(card => {
+      if (card.classList.contains('nodato') || card.classList.contains('energia-ok') || card.querySelector('.btn-j2')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn-j2'; b.title = 'Registrar este dato en Inteligencia (J2) con su fuente y enlace';
+      b.textContent = '→ Registrar en J2';
+      b.onclick = () => alertaAJ2(card, b, fuente);
+      card.appendChild(b);
+    });
+  });
+}
+function alertaAJ2(card, btn, fuente) {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  const cl = card.cloneNode(true);
+  cl.querySelectorAll('.btn-j2, script, style, svg').forEach(x => x.remove());
+  const texto = (cl.innerText || cl.textContent || '').split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ').slice(0, 800);
+  const a = card.querySelector('a[href^="http"]');
+  const hora = new Date().toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  abrirModalNuevoDato({
+    contenido: texto + '\n[Leído automáticamente de la fuente el ' + hora + '. Comprueba que sigue vigente antes de usarlo.]',
+    fuente: fuente,
+    enlace: a ? urlSegura(a.href) : '',
+    calFuente: 'A',
+    alGuardar: () => { btn.textContent = '✓ Registrado en J2'; btn.disabled = true; btn.classList.add('hecho'); }
+  });
+}
+
 function renderAlertas(data) {
   const c = document.getElementById('ext-alerts');
   if (!c) return;
   c.innerHTML = _tabsAlertas(data);
+  try { alertasBotonJ2(c); } catch (_) {}
   const tsEl = document.getElementById('ext-alerts-ts');
   if (tsEl && data.actualizado) tsEl.textContent = `Actualizado a las ${data.actualizado}`;
   // Chips de estado en la tira superior
@@ -5337,6 +5376,7 @@ function abrirModalNuevoDato(pre) {
   if (pre) {
     const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
     set('nd-contenido', pre.contenido); set('nd-fuente', pre.fuente); set('nd-enlace', pre.enlace);
+    if (pre.calFuente) selAlm('fuente', pre.calFuente);
   }
 }
 
