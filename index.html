@@ -868,6 +868,7 @@ body.gas-lento #gas-pill{display:flex}
                 <input type="file" id="foto-input" accept="image/jpeg,image/png,image/jpg" style="display:none" onchange="procesarFotoSeleccionada(event)">
               </div>
               <div class="fx g8 je">
+                <button class="btn btn-gh" id="btn-resumen-wa" type="button" onclick="resumenWhatsApp()" title="Prepara un resumen de la situación para el canal de WhatsApp a partir de lo ya publicado">💬 Resumen para WhatsApp</button>
                 <button class="btn btn-p" id="btn-crear-act" onclick="crearActualizacion()">Guardar actualización</button>
               </div>
             </div>
@@ -890,6 +891,7 @@ body.gas-lento #gas-pill{display:flex}
               <div class="ch-tabs">
                 <button class="cht active" onclick="cambiarDraft('x',this)">𝕏 Twitter</button>
                 <button class="cht" onclick="cambiarDraft('bluesky',this)">🦋 Bluesky</button>
+                <button class="cht" onclick="cambiarDraft('threads',this)">🧵 Threads</button>
                 <button class="cht" onclick="cambiarDraft('telegram',this)">✈ Telegram</button>
                 <button class="cht" onclick="cambiarDraft('whatsapp',this)">💬 WhatsApp</button>
                 <button class="cht" onclick="cambiarDraft('facebook',this)">📘 Facebook</button>
@@ -2267,7 +2269,7 @@ const APP = {
   acts:       [],
   notas:      [],
   narrativas: [],
-  drafts:     { x:'', bluesky:'', telegram:'', whatsapp:'', facebook:'', prensa:'' },
+  drafts:     { x:'', bluesky:'', threads:'', telegram:'', whatsapp:'', facebook:'', prensa:'' },
   actSelId:   null,
   canalDraft: 'x',
   _monVect:   null   // { toponimos:[], vectores:[], queries:{} } — vectores OSINT del incidente activo
@@ -3465,6 +3467,7 @@ function renderHistorial(acts) {
   const canales = [
     { key: 'Draft_X',        label: '𝕏 Twitter',  cls: 'pub-x'  },
     { key: 'Draft_Bluesky',  label: '🦋 Bluesky',  cls: 'pub-tg' },
+    { key: 'Draft_Threads',  label: '🧵 Threads',  cls: 'pub-tg' },
     { key: 'Draft_Telegram', label: '✈ Telegram',  cls: 'pub-tg' },
     { key: 'Draft_WhatsApp', label: '💬 WhatsApp',  cls: 'pub-wa' },
     { key: 'Draft_Facebook', label: '📘 Facebook',  cls: 'pub-pr' },
@@ -3571,6 +3574,7 @@ function mostrarDraftsPanel(act) {
   APP.drafts = {
     x:        fin('Draft_X'),
     bluesky:  fin('Draft_Bluesky'),
+    threads:  fin('Draft_Threads'),
     telegram: fin('Draft_Telegram'),
     whatsapp: fin('Draft_WhatsApp'),
     facebook: fin('Draft_Facebook'),
@@ -3610,6 +3614,34 @@ function mostrarDraft(canal) {
   if (badge) badge.style.display = 'none';
 }
 
+// Resumen de situación para el canal de WhatsApp (activar y desactivar salen de las plantillas).
+// Queda como borrador normal en el historial: una persona lo revisa y lo marca como publicado.
+function resumenWhatsApp() {
+  if (!APP.incActivo) { toast('Selecciona primero un incidente', 'err'); return; }
+  abrirModal('Resumen de situación para WhatsApp', `
+    <p>El canal de WhatsApp se usa solo para activar, desactivar y dar un resumen de la situación, porque los mensajes seguidos cansan. ARGOS preparará un resumen con lo ya publicado, las cifras oficiales vigentes y la situación del incidente.</p>
+    <div class="fg full" style="margin-top:10px"><label>Enfoque (opcional)</label>
+      <input type="text" id="rwa-enfoque" maxlength="300" placeholder="Por ejemplo: situación general tras el cambio de nivel"></div>
+    <p style="margin-top:8px;font-size:13px;color:var(--muted)">Es un borrador: queda en el historial y hay que revisarlo antes de publicarlo.</p>
+  `, 'Preparar resumen', 'btn-p', () => {
+    const enfoque = (document.getElementById('rwa-enfoque') || {}).value || '';
+    cerrarModales();
+    aiThinking('Preparando el resumen para WhatsApp...');
+    gas('generarResumenWhatsApp', { id_incidente: APP.incActivo.id, operador: APP.operador, enfoque: enfoque }, res => {
+      aiDone();
+      toast('Resumen preparado. Revisa antes de publicar.', 'ok');
+      cargarActualizaciones();
+      setTimeout(() => {
+        selActualizacion(res.id);
+        const b = Array.from(document.querySelectorAll('.cht')).find(x => /WhatsApp/.test(x.textContent));
+        if (b) cambiarDraft('whatsapp', b);
+        const av = document.getElementById('advertencias-act');
+        if (av && (res.advertencias || []).length) av.innerHTML = `<div class="warn-box" style="margin-bottom:0"><span>${res.advertencias.map(esc).join('<br>')}</span></div>`;
+      }, 900);
+    }, err => { aiDone(); toast(err || 'No se pudo preparar el resumen', 'err'); }, 150000);
+  });
+}
+
 function cambiarDraft(canal, btn) {
   document.querySelectorAll('.cht').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
@@ -3646,6 +3678,7 @@ function generarDraftsAct() {
       const d = res.drafts || {};
       APP.drafts.x        = d.x?.contenido        || '';
       APP.drafts.bluesky  = d.bluesky?.contenido  || '';
+      APP.drafts.threads  = d.threads?.contenido  || '';
       APP.drafts.telegram = d.telegram?.contenido || '';
       APP.drafts.whatsapp = d.whatsapp?.contenido || '';
       APP.drafts.facebook = d.facebook?.contenido || '';
@@ -3974,7 +4007,7 @@ function marcarDesmentidoPublicado(idNarrativa) {
 
 function generarDesmentido(idNarrativa) {
   abrirModal('Generar desmentido', `
-    <p>Se generarán borradores de corrección para X, Bluesky, Telegram, WhatsApp y Facebook con la técnica de pre-impugnación. Solo afirmarán lo que ya esté publicado como dato oficial en el incidente.</p>
+    <p>Se generarán borradores de corrección para X, Bluesky, Threads, Telegram, WhatsApp y Facebook con la técnica de pre-impugnación. Solo afirmarán lo que ya esté publicado como dato oficial en el incidente.</p>
     <p style="margin-top:8px;font-size:14px;color:var(--muted)">La corrección se guardará en la narrativa y podrás copiarla para publicar manualmente.</p>
   `, 'Generar desmentido', 'btn-r', () => {
     cerrarModales();
@@ -3991,6 +4024,7 @@ function generarDesmentido(idNarrativa) {
         <div class="ch-tabs">
           <button class="cht active" onclick="cambiarDesmentido('x',this)">𝕏 Twitter</button>
           <button class="cht" onclick="cambiarDesmentido('bluesky',this)">🦋 Bluesky</button>
+          <button class="cht" onclick="cambiarDesmentido('threads',this)">🧵 Threads</button>
           <button class="cht" onclick="cambiarDesmentido('telegram',this)">✈ Telegram</button>
           <button class="cht" onclick="cambiarDesmentido('whatsapp',this)">💬 WhatsApp</button>
           <button class="cht" onclick="cambiarDesmentido('facebook',this)">📘 Facebook</button>
@@ -4024,6 +4058,7 @@ function enviarDesmentidoAComunicacion() {
     titulo:       titulo || 'Desmentido',
     draft_x:        drafts.x?.contenido       || '',
     draft_bluesky:  drafts.bluesky?.contenido || '',
+    draft_threads:  drafts.threads?.contenido || '',
     draft_telegram: drafts.telegram?.contenido || '',
     draft_whatsapp: drafts.whatsapp?.contenido || '',
     draft_facebook: drafts.facebook?.contenido || '',
@@ -5242,9 +5277,10 @@ function completarInit() {
 // Nota de prensa: sin límite de plataforma, 5.000 como guía práctica
 const LIMITES_CANALES = {
   x:        { max: 240,  label: 'X / Twitter',    nota: 'Imágenes no consumen caracteres. URLs = 23 chars. Rango operativo: 220-240.' },
-  bluesky:  { max: 300,  label: 'Bluesky',         nota: 'Sin menciones @. Misma estructura que X.' },
+  bluesky:  { max: 300,  label: 'Bluesky',         nota: 'Sin menciones @. Misma estructura que X, con texto propio.' },
+  threads:  { max: 300,  label: 'Threads',         nota: 'Solo el primer hashtag cuenta como tema. Cada emoji cuenta como varios caracteres: dejar margen.' },
   telegram: { max: 1024, label: 'Telegram',         nota: 'Límite de caption con archivo adjunto (usuarios gratuitos).' },
-  whatsapp: { max: 1024, label: 'WhatsApp',         nota: 'Límite de caption de foto o vídeo.' },
+  whatsapp: { max: 1024, label: 'WhatsApp',         nota: 'Canal de uso limitado: activar, desactivar y resumir la situación. No publicar cada novedad.' },
   facebook: { max: 2000, label: 'Facebook',         nota: 'Sin límite técnico estricto. 80-300 palabras recomendado. Hashtags al final.' },
   prensa:   { max: 5000, label: 'Nota de prensa',   nota: 'Sin límite de plataforma. 5.000 como guía de extensión.' }
 };
@@ -8173,7 +8209,7 @@ function smCerrar() {
 // ═══ MÓDULO DE PLANTILLAS PRE-APROBADAS ═════════════════════
 const PT = { data: [], filtro: 'todas', cat: '', ed: null, uso: null };
 const PT_CANALES = [
-  { k: 'X', ico: '𝕏', max: 280, filas: 3 }, { k: 'Bluesky', ico: '🦋', max: 300, filas: 3 },
+  { k: 'X', ico: '𝕏', max: 280, filas: 3 }, { k: 'Bluesky', ico: '🦋', max: 300, filas: 3 }, { k: 'Threads', ico: '🧵', max: 300, filas: 3 },
   { k: 'Telegram', ico: '✈', max: 0, filas: 6 }, { k: 'WhatsApp', ico: '💬', max: 0, filas: 5 }, { k: 'Facebook', ico: '📘', max: 0, filas: 5 }
 ];
 const PT_AUTO = ['incidente', 'codigo', 'tipo', 'ubicacion', 'gravedad', 'hashtags', 'hashtags2', 'hashtags4', 'fecha', 'hora'];
@@ -8187,6 +8223,7 @@ const PT_CATS_FUENTE = ['Desmentido', 'Autoprotección'];
 
 // Guía de estilo de VOST Spain (misma lista que bloquea el servidor al proponer o aprobar)
 const PT_VETADAS = /(?<![\p{L}])(fundamental(?:es)?|vital(?:es)?|crucial(?:es)?|esencial(?:es)?|determinante(?:s)?|es importante|es necesario|voluntari[oa]s?|bulos?|ciberhigiene|los muertos|caídos|catástrofes?|apocalipsis|devastación|horror|según fuentes|se dice que|según (?:las )?recomendaciones)(?![\p{L}])/giu;
+const PT_PATRONES_IA = /(?<![\p{L}])(no es solo|no se trata de|hoy más que nunca|en un mundo donde|sabías que|recuerda que|en definitiva|cabe destacar|es clave|juega un papel|a la hora de|en este sentido|sin lugar a dudas|marcar la diferencia|no te lo pierdas|descubre)(?![\p{L}])/giu;
 const PT_TUTEO = /(?<![\p{L}])(tú|tu|tus|tuyo|tuya|vuestro|vuestra|vuestros|vuestras|vosotros|vosotras)(?![\p{L}])/giu;
 const PT_IMPER = /(^|\n|[.!?:]\s)[^\p{L}\n]*(consulta|comprueba|sigue|bebe|evita|presta|llama|haz|ten|cruces|bajes|enciendas|salgas|refugíate|cierra|apaga|mantente|mantén|infórmate|acude|usa|espera|aléjate|pon|pide|avisa|busca|vigila|comparte|reenvía|entra)(?![\p{L}])/giu;
 function ptVoz(textos) {
@@ -8196,6 +8233,7 @@ function ptVoz(textos) {
   const bloqueos = [], avisos = [];
   const vet = uniq(limpio.match(PT_VETADAS)); if (vet.length) bloqueos.push('Vocabulario que la guía no permite: «' + vet.join('», «') + '» (en lugar de «bulo», «desinformación»).');
   const tut = uniq(limpio.match(PT_TUTEO)); if (tut.length) bloqueos.push('Tuteo: «' + tut.join('», «') + '». Redactar con infinitivos o impersonales.');
+  const ia = uniq(limpio.match(PT_PATRONES_IA)); if (ia.length) bloqueos.push('Expresiones que suenan a texto automático: «' + ia.join('», «') + '». Reescribir con palabras corrientes.');
   if (/(^|[^\d-])112(?![\d-])/.test(limpio)) bloqueos.push('El 1-1-2 se escribe siempre con guiones.');
   if (/^\s*Fuente\s*:/mi.test(todo)) bloqueos.push('Sin línea «Fuente:» dentro de las piezas: la atribución va en el texto.');
   const imp = uniq([...limpio.matchAll(PT_IMPER)].map(m => m[2])); if (imp.length) avisos.push('Posible imperativo de tuteo: «' + imp.join('», «') + '». Mejor infinitivo o impersonal («conviene…»).');
@@ -8206,13 +8244,13 @@ function ptVozHTML(textos) {
   return (v.bloqueos.length ? `<div class="crit-box" style="margin-top:6px"><strong>La guía de estilo no permite:</strong><br>${v.bloqueos.map(esc).join('<br>')}<br><span style="font-size:12px">Se puede guardar como borrador, pero no proponerla ni aprobarla.</span></div>` : '') +
     (v.avisos.length ? `<div class="warn-box" style="margin-top:6px"><span>${v.avisos.map(esc).join('<br>')}</span></div>` : '');
 }
-// X cuenta desde el primer hashtag y cada enlace pesa 23; objetivo 220-240, máximo 280. Bluesky ≤300. Telegram ≤1.024 visibles.
+// X cuenta desde el primer hashtag y cada enlace pesa 23; objetivo 220-240, máximo 280. Bluesky y Threads ≤300. Telegram ≤1.024 visibles.
 function ptAvisoLong(canal, t) {
   if (canal === 'X') {
     const d = t.indexOf('#') >= 0 ? t.slice(t.indexOf('#')) : t; const n = d.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length;
     if (n > 280) return 'X: ' + n + ' caracteres; el máximo es 280.';
     if (n < 220 || n > 240) return 'X: ' + n + ' caracteres; la guía pide 220-240 desde el primer hashtag.';
-  } else if (canal === 'Bluesky') { if (t.length > 300) return 'Bluesky: ' + t.length + ' caracteres; el máximo es 300.'; }
+  } else if (canal === 'Bluesky' || canal === 'Threads') { if (t.length > 300) return canal + ': ' + t.length + ' caracteres; el máximo es 300.'; }
   else if (canal === 'Telegram') { const n = t.replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').length; if (n > 1024) return 'Telegram: ' + n + ' caracteres visibles; el máximo es 1.024.'; }
   return '';
 }
@@ -8318,10 +8356,10 @@ function ptEditor(v, g) {
       <button class="btn btn-gh btn-sm" type="button" onclick="ptIA()">✨ Proponer textos</button> <span style="font-size:12px;color:var(--muted)">Rellena los campos de abajo. Revísalos siempre.</span>
       <div id="pt-ia-adv"></div>
     </details>
-    <div class="info-box" style="font-size:13px;margin:8px 0">Guía de estilo: sin tuteo, «desinformación» en lugar de «bulo», 1-1-2 con guiones, X de 220-240 caracteres con {hashtags2} arriba, WhatsApp con *negrita* y firma «— VOST Spain», Telegram con **negrita**. Pon entre llaves lo que cambia en cada incidente, en minúsculas: <span class="mono">{organismo}</span>, <span class="mono">{enlace_oficial}</span>… ARGOS rellena solo <span class="mono">${PT_AUTO.map(a => '{' + a + '}').join(' ')}</span>; el resto lo pedirá al usarla.</div>
+    <div class="info-box" style="font-size:13px;margin:8px 0">Guía de estilo: sin tuteo, «desinformación» en lugar de «bulo», 1-1-2 con guiones, X de 220-240 caracteres con {hashtags2} arriba, Threads como X pero con texto propio, WhatsApp con *negrita* y firma «— VOST Spain», Telegram con **negrita**, firma «— VOST Spain» y hashtags al final. Cada red lleva su propio texto: no se copia de una a otra. Pon entre llaves lo que cambia en cada incidente, en minúsculas: <span class="mono">{organismo}</span>, <span class="mono">{enlace_oficial}</span>… ARGOS rellena solo <span class="mono">${PT_AUTO.map(a => '{' + a + '}').join(' ')}</span>; el resto lo pedirá al usarla.</div>
     ${PT_CANALES.map(c => `<div class="fg full" style="margin-top:6px"><label>${c.ico} ${c.k} <span id="pt-n-${c.k}" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
       <textarea id="pt-t-${c.k}" rows="${c.filas}" oninput="ptContar()">${esc(txt(c))}</textarea></div>`).join('')}
-    <button class="btn btn-gh btn-sm" type="button" style="margin-top:6px" onclick="ptIgualar()">Copiar a los canales vacíos (X→Bluesky, Telegram→WhatsApp y Facebook)</button>
+    <div style="font-size:12px;color:var(--muted);margin-top:6px">Cada red necesita su propio texto: mismo tema, pero escrito para esa red. No conviene copiar el de una a otra. WhatsApp solo se usa para activar, desactivar y resumir la situación.</div>
     <div id="pt-huecos" style="margin:8px 0;font-size:13px"></div>
     <div id="pt-voz"></div>
     <div class="fg full"><label>Fuente oficial <span id="pt-fte-req" style="font-weight:400;color:var(--muted);font-size:12px"></span></label>
@@ -8346,11 +8384,6 @@ function ptContar() {
   const vz = document.getElementById('pt-voz'); if (vz) vz.innerHTML = ptVozHTML(t);
   const cat = document.getElementById('pt-cat'), rq = document.getElementById('pt-fte-req');
   if (cat && rq) rq.textContent = PT_CATS_FUENTE.indexOf(cat.value) !== -1 ? '· obligatoria en esta categoría' : '· opcional';
-}
-function ptIgualar() {
-  const v = k => document.getElementById('pt-t-' + k);
-  [['X', 'Bluesky'], ['Telegram', 'WhatsApp'], ['Telegram', 'Facebook']].forEach(p => { if (v(p[0]).value.trim() && !v(p[1]).value.trim()) v(p[1]).value = v(p[0]).value; });
-  ptContar();
 }
 function ptLeerEditor() {
   const textos = {}; PT_CANALES.forEach(c => { textos[c.k] = document.getElementById('pt-t-' + c.k).value; });
@@ -8498,7 +8531,7 @@ const TR_IDIOMAS = [
 ];
 const TR_ICONO = { 'Verificada': '✅', 'Con reservas': '⚠️', 'No fiable': '⛔' };
 const TR_BADGE = { 'Verificada': 'bx-g', 'Con reservas': 'bx-a', 'No fiable': 'bx-r' };
-const TR_CANALES = ['X', 'Bluesky', 'Telegram', 'WhatsApp', 'Facebook'];
+const TR_CANALES = ['X', 'Bluesky', 'Threads', 'Telegram', 'WhatsApp', 'Facebook'];
 const TR = { act: null, res: {}, ocupado: false };
 
 function trAgrupar(filas) {
@@ -8518,7 +8551,7 @@ function trAgrupar(filas) {
 function trAbrir() {
   if (!APP.actSelId) { toast('Selecciona una actualización primero', 'err'); return; }
   const act = (APP.acts || []).find(a => a.ID_Actualizacion === APP.actSelId);
-  if (!act || !(act.Draft_X || act.Draft_Telegram || act.Draft_WhatsApp || act.Draft_Bluesky || act.Draft_Facebook)) { toast('Genera o prepara primero los borradores en español', 'err'); return; }
+  if (!act || !(act.Draft_X || act.Draft_Telegram || act.Draft_WhatsApp || act.Draft_Bluesky || act.Draft_Threads || act.Draft_Facebook)) { toast('Genera o prepara primero los borradores en español', 'err'); return; }
   TR.act = APP.actSelId; TR.res = {};
   abrirModal('Traducir la actualización', `
     <div class="info-box" style="margin-bottom:10px;font-size:13px">Se traducen los textos de cada canal (la versión editada si existe). Cada traducción pasa por un repaso de la IA: retrotraducción a ciego, comparación con el original y control de cifras, enlaces, hashtags y límites de longitud. Si algo grave falla, se corrige una vez; si persiste, queda como «No fiable» y no se puede marcar como publicada.</div>
