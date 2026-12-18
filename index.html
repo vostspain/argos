@@ -912,6 +912,20 @@ body.gas-lento #gas-pill{display:flex}
                 </div>
                 <input type="file" id="foto-input" accept="image/jpeg,image/png,image/jpg" style="display:none" onchange="procesarFotoSeleccionada(event)">
               </div>
+              <div class="fg">
+                <label>Vídeos y audios adjuntos (hasta 3 · vídeo hasta 60 MB, audio hasta 25 MB)</label>
+                <div id="medios-lista"></div>
+                <div class="fx g8 fw">
+                  <button class="btn btn-gh btn-sm" type="button" onclick="medioElegir('video')">🎬 Añadir vídeo</button>
+                  <button class="btn btn-gh btn-sm" type="button" onclick="medioElegir('audio')">🎧 Añadir audio</button>
+                </div>
+                <label id="medios-confirma" style="display:none;margin-top:8px;font-size:13px;font-weight:500;gap:8px;align-items:flex-start;line-height:1.4">
+                  <input type="checkbox" id="medios-ok" style="margin-top:3px">
+                  <span>He visto o escuchado el archivo completo: no muestra ni deja oír a personas identificables, menores, matrículas ni datos personales sin autorización, y tengo derecho a difundirlo. ARGOS no los tapa ni los edita, a diferencia de las fotos.</span>
+                </label>
+                <input type="file" id="medio-video" accept="video/mp4,video/quicktime,video/webm,video/x-m4v,video/3gpp,.mp4,.mov,.m4v,.webm" style="display:none" onchange="medioAnadir(event,'video')">
+                <input type="file" id="medio-audio" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/webm,audio/ogg,.mp3,.m4a,.aac,.wav,.ogg,.opus" style="display:none" onchange="medioAnadir(event,'audio')">
+              </div>
               <div class="fx g8 je">
                 <button class="btn btn-gh" id="btn-resumen-wa" type="button" onclick="resumenWhatsApp()" title="Prepara un resumen de la situación para el canal de WhatsApp a partir de lo ya publicado">💬 Resumen para WhatsApp</button>
                 <button class="btn btn-p" id="btn-crear-act" onclick="crearActualizacion()">Guardar actualización</button>
@@ -2631,7 +2645,7 @@ function autoriaRender() {
   const box = document.getElementById('autoria-act'); if (!box) return;
   const a = (APP.acts || []).find(x => x.ID_Actualizacion === APP.actSelId);
   if (!a) { box.innerHTML = ''; return; }
-  box.innerHTML = autoriaLinea(a) + ` <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button>`;
+  box.innerHTML = autoriaLinea(a) + ` <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button>` + (mediosDeAct(a).length ? `<div style="margin-top:6px">📎 Adjuntos: ${mediosEnlaces(a)}</div>` : '');
 }
 function autoriaHistorial(id) {
   abrirModal('Historial de autoría', '<div class="sp" style="display:inline-block"></div> Cargando…', 'Cerrar', 'btn-gh', cerrarModales);
@@ -3660,6 +3674,7 @@ function renderHistorial(acts) {
       <div id="${uid}" style="display:none;padding:0 14px 14px">
         <div style="font-size:13px;color:var(--mid);margin-bottom:8px">${autoriaLinea(a)} <button class="btn btn-gh btn-sm" style="margin-left:6px" onclick="autoriaHistorial('${a.ID_Actualizacion}')">🧾 Historial</button> <button class="btn btn-p btn-sm" style="margin-left:6px" onclick="abrirActDesdeHistorial('${a.ID_Actualizacion}')" title="Abre esta actualización en la pantalla de trabajo: textos, ediciones, traducciones y foto">↗ Abrir</button></div>
         ${fotosHtml ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${fotosHtml}</div>` : ''}
+        ${mediosDeAct(a).length ? `<div style="margin-bottom:10px;font-size:13px">${mediosEnlaces(a)}</div>` : ''}
         ${bloques ||
           '<div style="font-size:14px;color:var(--muted);padding:8px 0">Esta publicación fue marcada sin borradores guardados.</div>'}
       </div>
@@ -3691,6 +3706,7 @@ function crearActualizacion() {
   if (!hechos) { toast('Los hechos son obligatorios', 'err'); return; }
   const fuente = document.getElementById('a-fuente').value.trim();
   if (!fuente) { toast('Indica de dónde se ha obtenido la información', 'err'); document.getElementById('a-fuente').focus(); return; }
+  if (MEDIOS.lista.length && !document.getElementById('medios-ok').checked) { toast('Marca la confirmación de que has revisado el vídeo o audio antes de guardar', 'err'); document.getElementById('medios-ok').focus(); return; }
   const btn = document.getElementById('btn-crear-act');
   btn.disabled = true; btn.innerHTML = '<div class="sp"></div> Guardando...';
   gas('crearActualizacion', {
@@ -3699,6 +3715,11 @@ function crearActualizacion() {
     operador: APP.operador
   }, async res => {
     await subirFotosSiHay(res.id);
+    if (MEDIOS.lista.length) {
+      btn.innerHTML = '<div class="sp"></div> Subiendo vídeo/audio…';
+      const n = MEDIOS.lista.length, hechos = await subirMediosSiHay(res.id);
+      if (hechos === n) medioResetear(); else toast('Se han subido ' + hechos + ' de ' + n + ' archivos. La actualización está guardada; los que faltan pueden volver a añadirse en una nueva.', 'err');
+    }
     toast('Actualización guardada', 'ok');
     if (res.avisos_cifras && res.avisos_cifras.length) cifAvisoTexto('El texto de la actualización', res.avisos_cifras);
     document.getElementById('a-hechos').value = '';
@@ -5734,6 +5755,94 @@ function quitarFoto(idx) {
 
 function resetFotos() {
   [0,1,2,3].forEach(i => { _fotosData[i] = null; const s = document.getElementById('foto-'+i); if(s){ s.innerHTML=`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>Foto ${i+1}</span>`; s.onclick=()=>seleccionarFoto(i); s.classList.add('foto-add'); }});
+}
+
+
+// ═══ VÍDEOS Y AUDIOS ADJUNTOS ════════════════════════════════
+const MEDIOS = { lista: [], max: 3, maxVideo: 60 * 1024 * 1024, maxAudio: 25 * 1024 * 1024 };
+const MEDIO_MIME = { mp4: 'video/mp4', m4v: 'video/x-m4v', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp',
+  mp3: 'audio/mpeg', m4a: 'audio/x-m4a', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg' };
+function medioMime(f) {
+  if (f.type) return f.type;
+  const e = String(f.name || '').split('.').pop().toLowerCase();
+  return MEDIO_MIME[e] || '';
+}
+function medioElegir(tipo) {
+  if (MEDIOS.lista.length >= MEDIOS.max) { toast('Se admiten como máximo ' + MEDIOS.max + ' archivos de vídeo o audio', 'err'); return; }
+  document.getElementById('medio-' + tipo).click();
+}
+function medioAnadir(ev, tipo) {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  if (MEDIOS.lista.length >= MEDIOS.max) { toast('Se admiten como máximo ' + MEDIOS.max + ' archivos de vídeo o audio', 'err'); return; }
+  const mime = medioMime(f);
+  if (mime.split('/')[0] !== tipo) { toast('Ese archivo no es un ' + tipo, 'err'); return; }
+  const max = tipo === 'video' ? MEDIOS.maxVideo : MEDIOS.maxAudio;
+  if (f.size > max) { toast('El ' + tipo + ' pesa ' + Math.round(f.size / 1048576) + ' MB; el máximo es ' + Math.round(max / 1048576) + ' MB', 'err'); return; }
+  if (!f.size) { toast('El archivo está vacío', 'err'); return; }
+  let url = ''; try { url = URL.createObjectURL(f); } catch (_) {}
+  MEDIOS.lista.push({ file: f, tipo, mime, url });
+  medioPintar();
+}
+function medioQuitar(i) {
+  const m = MEDIOS.lista[i]; if (m && m.url) { try { URL.revokeObjectURL(m.url); } catch (_) {} }
+  MEDIOS.lista.splice(i, 1); medioPintar();
+}
+function medioPintar() {
+  const box = document.getElementById('medios-lista'); if (!box) return;
+  box.innerHTML = MEDIOS.lista.map((m, i) => `<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    ${m.tipo === 'video' ? `<video src="${m.url}" controls preload="metadata" style="height:90px;max-width:160px;background:#000;border-radius:4px"></video>` : `<audio src="${m.url}" controls preload="metadata" style="height:36px;max-width:260px"></audio>`}
+    <div style="flex:1;min-width:140px;font-size:13px"><strong>${m.tipo === 'video' ? '🎬' : '🎧'} ${esc(m.file.name)}</strong><br><span style="color:var(--muted)">${(m.file.size / 1048576).toFixed(1)} MB</span>
+      <span id="medio-prog-${i}" style="color:var(--secondary);margin-left:6px"></span></div>
+    <button class="btn btn-gh btn-sm" type="button" onclick="medioQuitar(${i})">Quitar</button></div>`).join('');
+  const c = document.getElementById('medios-confirma');
+  if (c) { c.style.display = MEDIOS.lista.length ? 'flex' : 'none'; if (!MEDIOS.lista.length) document.getElementById('medios-ok').checked = false; }
+}
+function medioResetear() {
+  MEDIOS.lista.forEach(m => { if (m.url) { try { URL.revokeObjectURL(m.url); } catch (_) {} } });
+  MEDIOS.lista = []; medioPintar();
+}
+function medioLeerParte(file, ini, fin) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(new Error('No se ha podido leer el archivo'));
+    r.readAsDataURL(file.slice(ini, fin));
+  });
+}
+function medioLlamar(fn, arg) {
+  return new Promise((res, rej) => gas(fn, arg, r => res(r), e => rej(new Error((e && e.error) || 'Sin respuesta del servidor')), 170000));
+}
+// Sube cada archivo por partes. Devuelve cuántos se han adjuntado.
+async function subirMediosSiHay(idActualizacion) {
+  const lista = MEDIOS.lista.slice(); let hechos = 0;
+  for (let i = 0; i < lista.length; i++) {
+    const m = lista[i], prog = document.getElementById('medio-prog-' + i);
+    const pinta = t => { if (prog) prog.textContent = t; };
+    try {
+      pinta('Preparando…');
+      const ini = await medioLlamar('iniciarSubidaMedio', { id_actualizacion: idActualizacion, nombre: m.file.name, mime: m.mime, bytes: m.file.size, confirmacion: true, operador: APP.operador });
+      const parte = ini.parte || 1572864;
+      let pos = 0, completo = false;
+      while (!completo) {
+        const fin = Math.min(pos + parte, m.file.size);
+        const b64 = await medioLeerParte(m.file, pos, fin);
+        const r = await medioLlamar('subirParteMedio', { sesion: ini.sesion, inicio: pos, total: m.file.size, b64, mime: m.mime, nombre: m.file.name,
+          id_actualizacion: idActualizacion, operador: APP.operador });
+        completo = !!r.completo;
+        pos = completo ? m.file.size : Math.max(r.siguiente || fin, pos + 1);
+        pinta(Math.round(Math.min(pos, m.file.size) * 100 / m.file.size) + ' %');
+      }
+      pinta('✓ subido'); hechos++;
+    } catch (e) { pinta('✗ no se ha subido'); toast('No se ha podido subir «' + m.file.name + '»: ' + e.message, 'err'); }
+  }
+  return hechos;
+}
+function mediosDeAct(a) {
+  try { const v = JSON.parse((a && a.Medios_JSON) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+}
+function mediosEnlaces(a) {
+  return mediosDeAct(a).map(m => `<a href="https://drive.google.com/file/d/${esc(m.id)}/view" target="_blank" rel="noopener" class="tar-chip" style="text-decoration:none;color:inherit;margin-right:6px">${m.tipo === 'audio' ? '🎧' : '🎬'} ${esc(m.nombre || m.tipo)}</a>`).join('');
 }
 
 async function subirFotosSiHay(idActualizacion) {
