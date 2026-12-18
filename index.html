@@ -4686,6 +4686,31 @@ function meteoFecha(s) {
   const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+// Junta los avisos de la misma zona, nivel y fenómeno en uno solo, con sus tramos horarios (y une los que son seguidos)
+function meteoAgrupar(avisos) {
+  const NIV = { amarillo: 2, naranja: 3, rojo: 4 };
+  const g = {}, orden = [];
+  (avisos || []).forEach(a => {
+    const k = [a.color, a.nombre || a.evento, a.zona].join('|');
+    if (!g[k]) { g[k] = Object.assign({}, a, { tramos: [], umbrales: [] }); orden.push(k); }
+    const x = g[k];
+    if (a.inicio || a.fin) x.tramos.push({ ini: a.inicio, fin: a.fin });
+    if (a.umbral && x.umbrales.indexOf(a.umbral) < 0) x.umbrales.push(a.umbral);
+    if (!x.descripcion && a.descripcion) x.descripcion = a.descripcion;
+  });
+  const out = orden.map(k => g[k]);
+  out.forEach(x => {
+    x.tramos.sort((p, q) => Date.parse(p.ini) - Date.parse(q.ini));
+    const m = [];
+    x.tramos.forEach(t => {
+      const u = m[m.length - 1];
+      if (u && Date.parse(t.ini) - Date.parse(u.fin) <= 2000) u.fin = t.fin; else m.push({ ini: t.ini, fin: t.fin });
+    });
+    x.tramos = m; x.umbral = x.umbrales.join(' · ');
+  });
+  out.sort((p, q) => ((NIV[q.color] || 0) - (NIV[p.color] || 0)) || ((p.km || 0) - (q.km || 0)) || (Date.parse((p.tramos[0] || {}).ini) - Date.parse((q.tramos[0] || {}).ini)));
+  return out;
+}
 function meteoCargar(manual) {
   const cuerpo = document.getElementById('meteo-cuerpo'); if (!cuerpo || !APP.incActivo) return;
   if (!manual && !meteoEsTipo()) return;
@@ -4693,20 +4718,19 @@ function meteoCargar(manual) {
   cuerpo.innerHTML = '<div class="sp" style="margin:6px 0"></div>';
   gas('getAvisosMeteoIncidente', { id_incidente: idInc, forzar: !!manual }, r => {
     if (!APP.incActivo || APP.incActivo.id !== idInc) return;
-    APP.meteoAvisos = r.avisos || [];
+    APP.meteoAvisos = meteoAgrupar(r.avisos || []);
     if (!r.ok) { cuerpo.innerHTML = `<div class="warn-box"><span>${esc(r.error || 'No se han podido consultar los avisos de AEMET.')}</span></div>`; return; }
     if (!r.avisos.length) {
       cuerpo.innerHTML = `Sin avisos de AEMET de nivel amarillo o superior en la zona del incidente <span style="font-size:12px">(consultado a las ${esc(r.actualizado)}).</span>`;
       return;
     }
     const rel = { dentro: 'en la zona del incidente', cerca: 'cerca de la costa del incidente', 'misma comunidad': 'en la misma comunidad (sin coordenadas exactas)', 'por nombre': 'zona con nombre coincidente' };
-    cuerpo.innerHTML = r.avisos.map((a, i) => `
-      <div style="border-left:5px solid ${METEO_COLORES[a.color] || '#64748b'};padding:6px 10px;margin:0 0 8px;background:var(--bg2,#f3f6fa);border-radius:0 8px 8px 0;color:var(--text,inherit)">
-        <div style="font-weight:700"><span style="text-transform:uppercase;color:${METEO_COLORES[a.color] || '#64748b'}">${esc(a.color)}</span> · ${esc(a.nombre || a.evento || a.fenomeno)}${a.costero ? ' 🌊' : ''}</div>
-        <div style="font-size:13px">${esc(a.zona)} · ${esc(rel[a.relacion] || a.relacion)}${a.km ? ' · a unos ' + a.km + ' km' : ''}</div>
-        <div style="font-size:13px">${a.inicio ? 'Del ' + esc(meteoFecha(a.inicio)) : ''}${a.fin ? ' al ' + esc(meteoFecha(a.fin)) : ''}${a.umbral ? ' · ' + esc(a.umbral) : ''}${a.probabilidad ? ' · probabilidad ' + esc(a.probabilidad) : ''}</div>
-        ${a.descripcion ? `<div style="font-size:13px;margin-top:2px">${esc(a.descripcion)}</div>` : ''}
-        <div style="margin-top:4px"><button class="btn btn-gh btn-sm" type="button" onclick="meteoUsar(${i})">↳ Usar en la actualización</button>
+    cuerpo.innerHTML = APP.meteoAvisos.map((a, i) => `
+      <div style="border-left:5px solid ${METEO_COLORES[a.color] || '#64748b'};padding:4px 10px;margin:0 0 6px;background:var(--bg2,#f3f6fa);border-radius:0 8px 8px 0;color:var(--text,inherit)">
+        <div><b style="text-transform:uppercase;color:${METEO_COLORES[a.color] || '#64748b'}">${esc(a.color)}</b> · <b>${esc(a.nombre || a.evento || a.fenomeno)}${a.costero ? ' 🌊' : ''}</b>
+          <span style="font-size:13px"> — ${esc(a.zona)}${a.km ? ' · a unos ' + a.km + ' km' : a.relacion === 'dentro' ? ' · en la zona' : ''}${a.relacion === 'misma comunidad' ? ' · misma comunidad' : ''}</span></div>
+        <div style="font-size:13px">${a.tramos.map(t => esc(meteoFecha(t.ini)) + ' → ' + esc(meteoFecha(t.fin))).join(' · ')}${a.umbral ? ' · ' + esc(a.umbral) : ''}</div>
+        <div style="margin-top:2px"><button class="btn btn-gh btn-sm" type="button" onclick="meteoUsar(${i})">↳ Usar en la actualización</button>
           <a href="${esc(a.url)}" target="_blank" rel="noopener" style="font-size:12.5px;margin-left:8px">AEMET</a></div>
       </div>`).join('') +
       `<div style="font-size:12px">Fuente: AEMET · consultado a las ${esc(r.actualizado)}${r.modo === 'texto' ? ' · el incidente no tiene coordenadas: se muestran los avisos de su comunidad' : ''}.</div>` +
@@ -4750,7 +4774,7 @@ function meteoUsar(i) {
   const h = document.getElementById('a-hechos'), f = document.getElementById('a-fuente');
   if (!h || !f) return;
   const txt = `AEMET tiene activo el aviso de nivel ${a.color} por ${String(a.nombre || a.evento || a.fenomeno).toLowerCase()} en ${a.zona}` +
-    (a.inicio ? `, desde el ${meteoFecha(a.inicio)}` : '') + (a.fin ? ` hasta el ${meteoFecha(a.fin)}` : '') + (a.umbral ? ` (${a.umbral})` : '') + '.';
+    (a.tramos.length ? ', ' + a.tramos.map(t => `del ${meteoFecha(t.ini)} al ${meteoFecha(t.fin)}`).join(' y ') : '') + (a.umbral ? ` (${a.umbral})` : '') + '.';
   h.value = h.value.trim() ? h.value.trim() + '\n' + txt : txt;
   if (!f.value.trim()) f.value = 'AEMET · aviso meteorológico oficial';
   toast('Aviso añadido a los hechos. Revísalo antes de guardar.', 'ok');
