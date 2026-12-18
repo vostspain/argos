@@ -981,6 +981,7 @@ body.gas-lento #gas-pill{display:flex}
                 <button class="btn btn-g btn-sm" id="btn-marcar-pub" onclick="marcarPublicado()">✓ Marcar como publicado</button>
               </div>
               <div id="advertencias-act" style="margin-top:10px"></div>
+              <div id="tr-panel" style="display:none;margin-top:12px"></div>
             </div>
             <div id="comm-incidente" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
               <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px">Del incidente completo</div>
@@ -3760,6 +3761,7 @@ function mostrarDraftsPanel(act) {
       ? `<div class="info-box" style="margin-bottom:8px">📋 Texto de una plantilla aprobada (v${esc(act.Version_Plantilla || '')}). Revísalo y publícalo; no hace falta generarlo con IA.</div>` + (av.length ? `<div class="warn-box" style="margin-bottom:0"><span>${av.map(esc).join('<br>')}</span></div>` : '')
       : '';
   }
+  trCargarPanel(act.ID_Actualizacion);
   mostrarDraft(APP.canalDraft);
   _genBtnEstado(!!(APP._genAct && APP._genAct[act.ID_Actualizacion]));
   const tieneActs = !!act.Draft_X;
@@ -3770,6 +3772,7 @@ function resetDraftsPanel() {
   document.getElementById('drafts-estado').style.display = 'block';
   document.getElementById('drafts-content').style.display = 'none';
   document.getElementById('advertencias-act').innerHTML = '';
+  const tp = document.getElementById('tr-panel'); if (tp) { tp.style.display = 'none'; tp.innerHTML = ''; }
 }
 
 function mostrarDraft(canal) {
@@ -9354,19 +9357,21 @@ const TR_IDIOMAS = [
 const TR_ICONO = { 'Verificada': '✅', 'Con reservas': '⚠️', 'No fiable': '⛔' };
 const TR_BADGE = { 'Verificada': 'bx-g', 'Con reservas': 'bx-a', 'No fiable': 'bx-r' };
 const TR_CANALES = ['X', 'Bluesky', 'Threads', 'Telegram', 'WhatsApp', 'Facebook'];
-const TR = { act: null, res: {}, ocupado: false };
+const TR = { act: null, res: {}, ocupado: false, abiertos: {} };
 
 function trAgrupar(filas) {
   const m = {};
   (filas || []).forEach(f => {
     const g = m[f.Idioma] = m[f.Idioma] || { canales: [], publicado: false };
-    g.canales.push({ canal: f.Canal, texto: f.Texto_Traducido, retro: f.Retrotraduccion, veredicto: f.Veredicto, observaciones: f.Observaciones, intentos: Number(f.Intentos || 1), estado: f.Estado });
-    if (f.Estado === 'Publicado') g.publicado = true;
+    g.canales.push({ canal: f.Canal, texto: f.Texto_Traducido, retro: f.Retrotraduccion, veredicto: f.Veredicto, observaciones: f.Observaciones, intentos: Number(f.Intentos || 1), estado: f.Estado,
+      publicadoPor: f.Publicado_Por || '', fechaPub: f.Fecha_Publicacion || '', copiadaEn: f.Copiada_En || '', copiadaPor: f.Copiada_Por || '' });
   });
   Object.keys(m).forEach(k => {
     m[k].canales.sort((a, b) => TR_CANALES.indexOf(a.canal) - TR_CANALES.indexOf(b.canal));
     const orden = ['Verificada', 'Con reservas', 'No fiable'];
     m[k].sello = m[k].canales.reduce((w, c) => orden.indexOf(c.veredicto) > orden.indexOf(w) ? c.veredicto : w, 'Verificada');
+    m[k].publicadas = m[k].canales.filter(c => c.estado === 'Publicado').length;
+    m[k].publicado = m[k].publicadas === m[k].canales.length && m[k].canales.length > 0;
   });
   return m;
 }
@@ -9374,7 +9379,7 @@ function trAbrir() {
   if (!APP.actSelId) { toast('Selecciona una actualización primero', 'err'); return; }
   const act = (APP.acts || []).find(a => a.ID_Actualizacion === APP.actSelId);
   if (!act || !(act.Draft_X || act.Draft_Telegram || act.Draft_WhatsApp || act.Draft_Bluesky || act.Draft_Threads || act.Draft_Facebook)) { toast('Genera o prepara primero los borradores en español', 'err'); return; }
-  TR.act = APP.actSelId; TR.res = {};
+  TR.act = APP.actSelId;
   abrirModal('Traducir la actualización', `
     <div class="info-box" style="margin-bottom:10px;font-size:13px">Se traducen los textos de cada canal (la versión editada si existe). Cada traducción pasa por un repaso de la IA: retrotraducción a ciego, comparación con el original y control de cifras, enlaces, hashtags y límites de longitud. Si algo grave falla, se corrige una vez; si persiste, queda como «No fiable» y no se puede marcar como publicada.</div>
     <div class="fx g8 fw" id="tr-idiomas">${TR_IDIOMAS.map(i => `<label style="display:flex;align-items:center;gap:5px;font-size:14px;border:1px solid var(--border);border-radius:6px;padding:5px 9px"><input type="checkbox" value="${i.k}" ${i.k === 'en' || i.k === 'fr' ? 'checked' : ''}> ${i.n}</label>`).join('')}</div>
@@ -9394,7 +9399,8 @@ function trEjecutar() {
     const nom = TR_IDIOMAS.find(x => x.k === langs[i]).n;
     const p = document.getElementById('tr-prog'); if (p) p.innerHTML = `<div class="sp" style="display:inline-block;vertical-align:middle"></div> Traduciendo y verificando: ${esc(nom)} (${i + 1} de ${langs.length}). Puede tardar un minuto por idioma.`;
     gas('traducirActualizacion', { id_actualizacion: TR.act, idioma: langs[i], operador: APP.operador }, r => {
-      TR.res[r.idioma] = { sello: r.sello, canales: r.canales.map(c => Object.assign({ estado: 'Borrador' }, c)), publicado: false };
+      TR.res[r.idioma] = { sello: r.sello, canales: r.canales.map(c => Object.assign({ estado: 'Borrador', publicadoPor: '', fechaPub: '', copiadaEn: '', copiadaPor: '' }, c)), publicado: false, publicadas: 0 };
+      TR.abiertos[r.idioma] = true;
       trRender(); paso(i + 1);
     }, () => { toast('No se pudo traducir al ' + nom.toLowerCase(), 'err'); paso(i + 1); }, 240000);
   };
@@ -9413,39 +9419,96 @@ function _trObsHtml(c) {
     <div style="color:var(--mid)">${graves.length ? 'Qué hacer: vuelve a traducir este canal o pide a una persona que conozca el idioma que lo revise. Mientras tanto, no lo publiques.' : 'Qué hacer: puedes publicarla; si el idioma es delicado, que alguien la lea antes.'}</div></div>`;
 }
 
-function trRender() {
-  const box = document.getElementById('tr-res'); if (!box) return;
+// Lista de traducciones en desplegables, igual en la ventana de traducir y en «Borradores IA».
+function trHtmlLista(compacta) {
   const ks = TR_IDIOMAS.filter(i => TR.res[i.k]);
-  if (!ks.length) { box.innerHTML = '<div style="font-size:13px;color:var(--muted)">Todavía no hay traducciones de esta actualización.</div>'; return; }
-  const leyenda = `<div class="info-box" style="font-size:13px;margin-top:10px"><strong>Qué significa cada sello</strong><br>
+  if (!ks.length) return '';
+  const pasos = `<div class="info-box" style="font-size:13px;margin-bottom:8px"><strong>Cómo se publica</strong><br>
+    1. Abre el idioma y pulsa <em>Copiar</em> en cada canal; pégalo en la red que corresponda.<br>
+    2. Cuando esté publicado, pulsa <em>✓ Publicada</em>: ARGOS lo anota con tu nombre y la hora.<br>
+    <span style="color:var(--muted)">ARGOS no ve tus redes, así que ese último clic es tuyo; lo que sí anota solo es cada vez que copias un texto, para que quede claro cuál falta por confirmar.</span></div>`;
+  const leyenda = `<details style="margin-top:8px"><summary style="font-size:12.5px;cursor:pointer;color:var(--muted)">¿Qué significa cada sello?</summary><div class="info-box" style="font-size:13px;margin-top:6px">
       ✅ <strong>Verificada</strong>: la traducción de ida y vuelta coincide con el original y no hay nada que corregir.<br>
       ⚠️ <strong>Con reservas</strong>: se entiende, pero hay detalles menores (un matiz, un emoji, una marca de formato). Léela antes de publicar.<br>
-      ⛔ <strong>No fiable</strong>: falta o cambia algo importante (una cifra, un enlace, un hashtag) o el sentido es distinto. No la publiques sin revisarla con alguien que conozca el idioma.</div>`;
-  box.innerHTML = leyenda + ks.map(i => {
-    const g = TR.res[i.k]; const fiables = g.canales.filter(c => c.veredicto !== 'No fiable' && c.estado !== 'Publicado').length;
-    return `<div class="card" style="padding:12px;margin-top:10px">
-      <div class="fx ai g8 fw"><strong style="flex:1">${i.n}</strong>
-        <span class="bx ${TR_BADGE[g.sello]}">${TR_ICONO[g.sello]} ${esc(g.sello)}</span>
-        ${g.publicado ? '<span class="bx bx-g">✓ Publicada</span>' : ''}
-        ${fiables ? `<button class="btn btn-g btn-sm" onclick="trPublicar('${i.k}')">✓ Marcar como publicada</button>` : ''}</div>
-      ${g.canales.map(c => `<div style="margin-top:10px"><div class="fx ai g8"><span style="font-size:12px;font-weight:700;color:var(--muted)">${esc(c.canal)}</span>
-          <span class="bx ${TR_BADGE[c.veredicto]}" style="font-size:11px">${esc(c.veredicto)}${c.intentos > 1 ? ' · corregida' : ''}</span>
-          <button class="btn btn-gh btn-sm" style="margin-left:auto" onclick="trCopiar('${i.k}','${c.canal}')">Copiar</button></div>
-        <pre ${i.rtl ? 'dir="rtl"' : ''} style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:3px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;${i.rtl ? 'text-align:right' : ''}">${esc(c.texto)}</pre>
-        ${_trObsHtml(c)}
-        <details style="margin-top:3px"><summary style="font-size:12px;cursor:pointer;color:var(--muted)">Retrotraducción al español (repaso a ciego)</summary>
-          <pre style="white-space:pre-wrap;font:13px/1.4 var(--sans);margin:3px 0 0;color:var(--mid)">${esc(c.retro)}</pre></details></div>`).join('')}
-    </div>`;
-  }).join('') + '<div style="font-size:12px;color:var(--muted);margin-top:10px">El sello resume un repaso automático por IA. Los textos de salida se copian y se publican a mano en cada red, igual que los borradores en español.</div>';
+      ⛔ <strong>No fiable</strong>: falta o cambia algo importante (una cifra, un enlace, un hashtag) o el sentido es distinto. No la publiques sin revisarla con alguien que conozca el idioma.<br>
+      El sello resume un repaso automático por IA.</div></details>`;
+  const hora = t => { const m = String(t || '').match(/(\d{2}:\d{2})/); return m ? m[1] : ''; };
+  const cuerpo = ks.map(i => {
+    const g = TR.res[i.k], total = g.canales.length;
+    const pendientes = g.canales.filter(c => c.estado !== 'Publicado' && c.veredicto !== 'No fiable').length;
+    const estado = g.publicado ? '<span class="bx bx-g">✓ Publicada</span>' : g.publicadas ? `<span class="bx bx-a">${g.publicadas} de ${total} publicadas</span>` : '<span class="bx bx-gh" style="background:var(--bg);border:1px solid var(--border);color:var(--mid)">Sin publicar</span>';
+    return `<details class="tr-det" ${TR.abiertos[i.k] ? 'open' : ''} ontoggle="TR.abiertos['${i.k}']=this.open" style="border:1px solid var(--border);border-radius:8px;margin-top:8px;background:var(--surface)">
+      <summary style="cursor:pointer;padding:9px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;list-style-position:inside">
+        <strong style="flex:1;min-width:90px">${esc(i.n)}</strong>
+        <span class="bx ${TR_BADGE[g.sello]}">${TR_ICONO[g.sello]} ${esc(g.sello)}</span>${estado}</summary>
+      <div style="padding:0 12px 12px">
+        ${pendientes ? `<div class="fx" style="justify-content:flex-end;margin:2px 0 0"><button class="btn btn-gh btn-sm" type="button" onclick="trPublicar('${i.k}')" title="Marca como publicados todos los canales de este idioma que no estén ya publicados">✓ Marcar todo ${esc(i.n.toLowerCase())} como publicado</button></div>` : ''}
+        ${g.canales.map(c => {
+          const pub = c.estado === 'Publicado';
+          const chip = pub ? `<span class="bx bx-g" style="font-size:11px">✓ Publicada${c.fechaPub ? ' · ' + esc(hora(c.fechaPub)) : ''}${c.publicadoPor ? ' · ' + esc(c.publicadoPor) : ''}</span>`
+            : c.copiadaEn ? `<span class="bx bx-a" style="font-size:11px" title="Se copió pero nadie ha confirmado que se publicara">📋 Copiada ${esc(hora(c.copiadaEn))}${c.copiadaPor ? ' · ' + esc(c.copiadaPor) : ''} · ¿publicada?</span>` : '';
+          return `<div style="margin-top:10px"><div class="fx ai g8 fw"><span style="font-size:12px;font-weight:700;color:var(--muted)">${esc(c.canal)}</span>
+            <span class="bx ${TR_BADGE[c.veredicto]}" style="font-size:11px">${esc(c.veredicto)}${c.intentos > 1 ? ' · corregida' : ''}</span>${chip}
+            <span style="margin-left:auto;display:flex;gap:6px">
+              <button class="btn btn-gh btn-sm" type="button" onclick="trCopiar('${i.k}','${c.canal}')">📋 Copiar</button>
+              ${pub ? `<button class="btn btn-gh btn-sm" type="button" onclick="trCanal('${i.k}','${c.canal}',false)" title="Quita la marca de publicada si te equivocaste">↩ Deshacer</button>`
+                : c.veredicto === 'No fiable' ? '' : `<button class="btn btn-g btn-sm" type="button" onclick="trCanal('${i.k}','${c.canal}',true)">✓ Publicada</button>`}
+            </span></div>
+          <pre ${i.rtl ? 'dir="rtl"' : ''} style="white-space:pre-wrap;font:14px/1.45 var(--sans);margin:3px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;${i.rtl ? 'text-align:right' : ''}">${esc(c.texto)}</pre>
+          ${_trObsHtml(c)}
+          <details style="margin-top:3px"><summary style="font-size:12px;cursor:pointer;color:var(--muted)">Retrotraducción al español (repaso a ciego)</summary>
+            <pre style="white-space:pre-wrap;font:13px/1.4 var(--sans);margin:3px 0 0;color:var(--mid)">${esc(c.retro)}</pre></details></div>`;
+        }).join('')}
+      </div></details>`;
+  }).join('');
+  return (compacta ? '' : pasos) + cuerpo + (compacta ? '' : leyenda);
 }
+
+function trRender() {
+  const box = document.getElementById('tr-res');
+  if (box) box.innerHTML = TR_IDIOMAS.some(i => TR.res[i.k]) ? trHtmlLista(false) : '<div style="font-size:13px;color:var(--muted)">Todavía no hay traducciones de esta actualización.</div>';
+  trPintarPanel();
+}
+
+// Resumen en «Borradores IA»: las traducciones siempre a mano, sin abrir ninguna ventana.
+function trPintarPanel() {
+  const p = document.getElementById('tr-panel'); if (!p) return;
+  const ks = TR_IDIOMAS.filter(i => TR.res[i.k]);
+  if (!ks.length || TR.act !== APP.actSelId) { p.style.display = 'none'; p.innerHTML = ''; return; }
+  const pub = ks.filter(i => TR.res[i.k].publicado).length;
+  p.style.display = 'block';
+  p.innerHTML = `<details class="tr-panel-det" ${TR.panelAbierto ? 'open' : ''} ontoggle="TR.panelAbierto=this.open" style="border-top:1px solid var(--border);padding-top:10px">
+    <summary style="cursor:pointer;font-weight:700;font-size:13.5px;color:var(--dark)">🌐 Traducciones (${ks.length} idioma${ks.length === 1 ? '' : 's'}${pub ? ' · ' + pub + ' publicada' + (pub === 1 ? '' : 's') : ''})</summary>
+    <div style="margin-top:6px">${trHtmlLista(false)}</div>
+    <div class="fx" style="margin-top:8px"><button class="btn btn-gh btn-sm" type="button" onclick="trAbrir()">🌐 Traducir a otro idioma</button></div></details>`;
+}
+function trCargarPanel(idAct) {
+  TR.act = idAct;
+  gas('getTraducciones', idAct, r => { if (TR.act !== idAct) return; TR.res = trAgrupar(r.data); trPintarPanel(); }, () => {});
+}
+
 function trCopiar(idioma, canal) {
   const c = (TR.res[idioma] || { canales: [] }).canales.find(x => x.canal === canal); if (!c) return;
-  navigator.clipboard.writeText(c.texto).then(() => toast('Copiado', 'ok'), () => toast('No se pudo copiar', 'err'));
+  const marca = () => {
+    toast('Copiado. Cuando lo publiques, pulsa «✓ Publicada».', 'ok');
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    c.copiadaEn = `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; c.copiadaPor = APP.operador || '';
+    trRender();
+    gas('registrarCopiaTraduccion', { id_actualizacion: TR.act, idioma, canal, operador: APP.operador }, () => {}, () => {});
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c.texto).then(marca, () => toast('No se pudo copiar', 'err'));
+  else toast('No se pudo copiar', 'err');
+}
+function trRecargar() { gas('getTraducciones', TR.act, x => { TR.res = trAgrupar(x.data); trRender(); }); }
+function trCanal(idioma, canal, publicada) {
+  gas('marcarTraduccionCanal', { id_actualizacion: TR.act, idioma, canal, publicada, operador: APP.operador }, () => {
+    toast(publicada ? 'Marcada como publicada' : 'Marca de publicada retirada', 'ok'); trRecargar();
+  });
 }
 function trPublicar(idioma) {
   gas('marcarTraduccionPublicada', { id_actualizacion: TR.act, idioma, operador: APP.operador }, r => {
     toast(r.publicados + ' texto' + (r.publicados === 1 ? '' : 's') + ' marcado' + (r.publicados === 1 ? '' : 's') + ' como publicado' + (r.publicados === 1 ? '' : 's') + (r.excluidos ? ' (' + r.excluidos + ' excluido' + (r.excluidos === 1 ? '' : 's') + ' por no fiable' + (r.excluidos === 1 ? '' : 's') + ')' : ''), 'ok');
-    gas('getTraducciones', TR.act, x => { TR.res = trAgrupar(x.data); trRender(); });
+    trRecargar();
   });
 }
 
