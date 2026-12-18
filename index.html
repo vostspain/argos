@@ -831,6 +831,11 @@ body.gas-lento #gas-pill{display:flex}
     <div id="act-panel-nueva" style="display:none">
       <div class="g2" style="align-items:start">
         <div>
+          <div class="card" id="meteo-card" style="margin-bottom:14px">
+            <div class="card-title" style="display:flex;align-items:center;gap:8px">🌦 Avisos oficiales de AEMET en la zona
+              <button class="btn btn-gh btn-sm" id="meteo-btn" type="button" style="margin-left:auto" onclick="meteoCargar(true)">↻ Consultar</button></div>
+            <div id="meteo-cuerpo" style="font-size:14px;color:var(--muted)">Pulsa «Consultar» para ver los avisos de AEMET (amarillo o superior) que afectan a este incidente.</div>
+          </div>
           <div class="card" style="margin-bottom:14px">
             <div class="card-title">Nueva actualización</div>
             <div id="a-cifras"></div>
@@ -3426,6 +3431,7 @@ function cargarActualizaciones() {
   APP.actSelId = null;
   resetDraftsPanel();
   cifFranja();
+  meteoCargar(false);
   gas('getActualizaciones', APP.incActivo.id, res => {
     APP.acts = res.data || [];
     renderActs(APP.acts);
@@ -4652,6 +4658,57 @@ function cifCorreccion() {
 function cifAvisoTexto(quien, avisos) {
   abrirModal('Revisa las cifras', `<div class="info-box" style="margin-bottom:10px">${esc(quien)} cita cifras que ya no son las vigentes:</div>` +
     avisos.map(a => `<div style="padding:5px 0;border-top:1px solid var(--border);font-size:14px">• ${esc(a)}</div>`).join(''), 'Entendido', 'btn-p', cerrarModales);
+}
+
+
+// ═══ AVISOS OFICIALES DE AEMET EN LA ZONA DEL INCIDENTE ═══════════════════
+const METEO_COLORES = { amarillo: '#ca8a04', naranja: '#ea580c', rojo: '#dc2626' };
+function meteoEsTipo() {
+  const inc = APP.incActivo && (APP.incs || []).find(i => i.ID_Incidente === APP.incActivo.id);
+  return !!(inc && /METEO|INUND|NIEVE|EOLO|TRMT|FCOST|meteorolog/i.test(inc.Tipo || ''));
+}
+function meteoFecha(s) {
+  const d = new Date(s); if (!s || isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function meteoCargar(manual) {
+  const cuerpo = document.getElementById('meteo-cuerpo'); if (!cuerpo || !APP.incActivo) return;
+  if (!manual && !meteoEsTipo()) return;
+  const idInc = APP.incActivo.id;
+  cuerpo.innerHTML = '<div class="sp" style="margin:6px 0"></div>';
+  gas('getAvisosMeteoIncidente', { id_incidente: idInc, forzar: !!manual }, r => {
+    if (!APP.incActivo || APP.incActivo.id !== idInc) return;
+    APP.meteoAvisos = r.avisos || [];
+    if (!r.ok) { cuerpo.innerHTML = `<div class="warn-box"><span>${esc(r.error || 'No se han podido consultar los avisos de AEMET.')}</span></div>`; return; }
+    if (!r.avisos.length) {
+      cuerpo.innerHTML = `Sin avisos de AEMET de nivel amarillo o superior en la zona del incidente <span style="font-size:12px">(consultado a las ${esc(r.actualizado)}).</span>`;
+      return;
+    }
+    const rel = { dentro: 'en la zona del incidente', cerca: 'cerca de la costa del incidente', 'misma comunidad': 'en la misma comunidad (sin coordenadas exactas)', 'por nombre': 'zona con nombre coincidente' };
+    cuerpo.innerHTML = r.avisos.map((a, i) => `
+      <div style="border-left:5px solid ${METEO_COLORES[a.color] || '#64748b'};padding:6px 10px;margin:0 0 8px;background:var(--bg2,#f3f6fa);border-radius:0 8px 8px 0;color:var(--text,inherit)">
+        <div style="font-weight:700"><span style="text-transform:uppercase;color:${METEO_COLORES[a.color] || '#64748b'}">${esc(a.color)}</span> · ${esc(a.nombre || a.evento || a.fenomeno)}${a.costero ? ' 🌊' : ''}</div>
+        <div style="font-size:13px">${esc(a.zona)} · ${esc(rel[a.relacion] || a.relacion)}${a.km ? ' · a unos ' + a.km + ' km' : ''}</div>
+        <div style="font-size:13px">${a.inicio ? 'Del ' + esc(meteoFecha(a.inicio)) : ''}${a.fin ? ' al ' + esc(meteoFecha(a.fin)) : ''}${a.umbral ? ' · ' + esc(a.umbral) : ''}${a.probabilidad ? ' · probabilidad ' + esc(a.probabilidad) : ''}</div>
+        ${a.descripcion ? `<div style="font-size:13px;margin-top:2px">${esc(a.descripcion)}</div>` : ''}
+        <div style="margin-top:4px"><button class="btn btn-gh btn-sm" type="button" onclick="meteoUsar(${i})">↳ Usar en la actualización</button>
+          <a href="${esc(a.url)}" target="_blank" rel="noopener" style="font-size:12.5px;margin-left:8px">AEMET</a></div>
+      </div>`).join('') +
+      `<div style="font-size:12px">Fuente: AEMET · consultado a las ${esc(r.actualizado)}${r.modo === 'texto' ? ' · el incidente no tiene coordenadas: se muestran los avisos de su comunidad' : ''}.</div>` +
+      (r.sugerirFcost ? '<div class="info-box" style="margin-top:8px">Hay avisos de fenómenos costeros y el tipo del incidente no es FCOST. Si procede, cámbialo en la ficha del incidente.</div>' : '');
+  }, e => { cuerpo.innerHTML = `<div class="warn-box"><span>No se ha podido consultar AEMET: ${esc(String(e && e.message || e || ''))}</span></div>`; }, 120000);
+}
+// Pasa un aviso al formulario de nueva actualización (el operador lo revisa antes de guardar)
+function meteoUsar(i) {
+  const a = (APP.meteoAvisos || [])[i]; if (!a) return;
+  const h = document.getElementById('a-hechos'), f = document.getElementById('a-fuente');
+  if (!h || !f) return;
+  const txt = `AEMET tiene activo el aviso de nivel ${a.color} por ${String(a.nombre || a.evento || a.fenomeno).toLowerCase()} en ${a.zona}` +
+    (a.inicio ? `, desde el ${meteoFecha(a.inicio)}` : '') + (a.fin ? ` hasta el ${meteoFecha(a.fin)}` : '') + (a.umbral ? ` (${a.umbral})` : '') + '.';
+  h.value = h.value.trim() ? h.value.trim() + '\n' + txt : txt;
+  if (!f.value.trim()) f.value = 'AEMET · aviso meteorológico oficial';
+  toast('Aviso añadido a los hechos. Revísalo antes de guardar.', 'ok');
 }
 
 // Franja de cifras vigentes sobre el formulario de Comunicación
