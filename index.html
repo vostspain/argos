@@ -520,6 +520,45 @@ body.gas-lento #gas-pill{display:flex}
 .mon-tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
 .mon-tab .mon-n{margin-left:6px;font-size:13px;opacity:.7}
 .traza-row{display:flex;flex-wrap:wrap;gap:6px 10px;padding:6px 0;border-bottom:1px solid var(--border);align-items:center}
+/* ── Tareas de gestión ── */
+.tar-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:12px}
+.tar-k{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:10px 14px}
+.tar-k b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.tar-k span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tar-k.r b{color:var(--red)}.tar-k.a b{color:var(--alert)}.tar-k.g b{color:var(--green)}.tar-k.b b{color:var(--secondary)}
+.tar-board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
+.tar-col{background:var(--bg);border:1px solid var(--border);border-radius:var(--rl);padding:8px;min-height:140px}
+.tar-col.over{outline:2px dashed var(--secondary);background:var(--primary-dim)}
+.tar-col h4{margin:2px 4px 8px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mid);display:flex;justify-content:space-between}
+.tar-card{background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--green);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:grab;font-size:13px}
+.tar-card.p-Inmediato{border-left-color:var(--red)}.tar-card.p-Urgente{border-left-color:var(--alert)}.tar-card.p-Planificado{border-left-color:var(--green)}
+.tar-card.venc{box-shadow:0 0 0 2px var(--red-bg);background:#FFF8F8}
+.tar-card .cod{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.tar-card .tx{font-weight:600;margin:2px 0 6px;color:var(--dark);cursor:pointer}
+.tar-meta{display:flex;flex-wrap:wrap;gap:5px;font-size:11.5px;color:var(--mid)}
+.tar-chip{background:var(--primary-dim);border-radius:10px;padding:1px 8px}
+.tar-plazo.venc{color:var(--red);font-weight:700}.tar-plazo.prox{color:#B45309;font-weight:700}
+.tar-mover{display:flex;justify-content:space-between;margin-top:6px}
+.tar-mover button{border:1px solid var(--border);background:var(--surface);border-radius:6px;font-size:12px;padding:1px 8px;cursor:pointer}
+.tar-lista{width:100%;border-collapse:collapse;font-size:13px}
+.tar-lista th,.tar-lista td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.tar-lista tr.venc td{background:#FFF8F8}
+.tar-lista td.tx{cursor:pointer;font-weight:600}
+.tar-gantt{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);overflow-x:auto}
+.tar-g-row{display:grid;grid-template-columns:230px 1fr;border-bottom:1px solid var(--border);min-height:30px;align-items:center}
+.tar-g-name{padding:4px 8px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.tar-g-track{position:relative;height:30px}
+.tar-g-bar{position:absolute;top:6px;height:18px;border-radius:5px;background:var(--green);opacity:.9;cursor:pointer;min-width:6px}
+.tar-g-bar.p-Inmediato{background:var(--red)}.tar-g-bar.p-Urgente{background:var(--alert)}.tar-g-bar.done{opacity:.35}
+.tar-g-now{position:absolute;top:0;bottom:0;width:2px;background:var(--secondary);z-index:2}
+.tar-g-head{background:var(--bg);font-size:11px;color:var(--mid)}
+.tar-g-tick{position:absolute;top:8px;font-size:10.5px;border-left:1px solid var(--border);padding-left:3px;height:16px}
+.tar-g-name{position:sticky;left:0;z-index:3;background:var(--surface)}
+.tar-g-head .tar-g-name{background:var(--bg)}
+.tar-g-track{min-width:0}
+.tar-g-dia{position:absolute;top:0;height:20px;border-left:1px solid var(--border);border-bottom:1px solid var(--border);padding:2px 5px;font-size:10.5px;font-weight:700;color:var(--mid);overflow:hidden;white-space:nowrap;box-sizing:border-box}
+.tar-g-head .tar-g-tick{top:24px}
+.tar-g-etq{position:absolute;top:8px;font-size:10.5px;color:var(--mid);white-space:nowrap;pointer-events:none;font-family:var(--mono)}
 </style>
   <!-- Leaflet — carga diferida para no bloquear el render inicial -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -627,6 +666,11 @@ body.gas-lento #gas-pill{display:flex}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
       <span class="lbl">Notas internas</span>
       <span class="nb-bx" id="bx-notas" style="display:none">0</span>
+    </button>
+    <button class="nb" data-v="tareas" onclick="irA('tareas')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg>
+      <span class="lbl">Tareas</span>
+      <span class="nb-bx" id="bx-tar" style="display:none">0</span>
     </button>
     <div class="sb-sec">Inteligencia</div>
     <button class="nb" data-v="narrativas" onclick="irA('narrativas')">
@@ -1335,6 +1379,37 @@ body.gas-lento #gas-pill{display:flex}
         </div>
       </div>
       <div id="cif-lista"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-tareas">
+    <div id="tar-sin-inc" class="info-box" style="display:none">Selecciona un incidente para gestionar sus tareas.</div>
+    <div id="tar-panel" style="display:none">
+      <div class="tar-kpis" id="tar-kpis"></div>
+      <div class="card" style="padding:12px 14px;margin-bottom:12px">
+        <div class="fx g8 fw" style="align-items:center">
+          <div class="ch-tabs" style="margin:0">
+            <button class="cht active" id="tar-v-kanban" type="button" onclick="tarVista('kanban')">▦ Tablero</button>
+            <button class="cht" id="tar-v-lista" type="button" onclick="tarVista('lista')">☰ Lista</button>
+            <button class="cht" id="tar-v-crono" type="button" onclick="tarVista('crono')">▭ Cronograma</button>
+          </div>
+          <input id="tar-q" type="text" placeholder="Buscar tarea, código o responsable…" oninput="tarRender()" style="flex:1;min-width:170px">
+          <select id="tar-f-area" onchange="tarRender()"></select>
+          <select id="tar-f-resp" onchange="tarRender()"></select>
+          <select id="tar-f-pri" onchange="tarRender()">
+            <option value="">Todas las prioridades</option><option>Inmediato</option><option>Urgente</option><option>Planificado</option>
+          </select>
+        </div>
+        <div class="fx g8 fw" style="margin-top:10px">
+          <button class="btn btn-p btn-sm" type="button" onclick="tarEditar()">+ Nueva tarea</button>
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarAreas()">⚙ Áreas</button>
+          <span style="flex:1"></span>
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarCopiar()">📋 Copiar texto</button>
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarSlack()">💬 Enviar a Slack</button>
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarImprimir()">🖨 Imprimir</button>
+        </div>
+      </div>
+      <div id="tar-cuerpo"></div>
     </div>
   </section>
 
@@ -2354,7 +2429,7 @@ const TITULOS = {
   actualizaciones:'Comunicación pública', notas:'Notas internas',
   narrativas:'Monitor de narrativas', hipotesis:'Análisis predictivo',
   lecciones:'Lecciones aprendidas', admin:'Control de acceso',
-  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', meteo:'Meteorología oficial (AEMET)', sitrep:'SITREP de inteligencia', vacios:'Vacíos de información', cifras:'Cifras oficiales vigentes', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
+  inteligencia:'J2 Inteligencia', fuentes:'Fuentes oficiales', mapa:'Mapa del incidente', meteo:'Meteorología oficial (AEMET)', tareas:'Tareas de gestión', sitrep:'SITREP de inteligencia', vacios:'Vacíos de información', cifras:'Cifras oficiales vigentes', simulacros:'Simulacros', plantillas:'Plantillas pre-aprobadas'
 };
 
 // ═══ NAV ═════════════════════════════════════════════════════
@@ -2364,7 +2439,7 @@ function irA(v) {
   document.getElementById('view-' + v)?.classList.add('active');
   document.querySelector(`[data-v="${v}"]`)?.classList.add('active');
   document.getElementById('tb-title').textContent = TITULOS[v] || v;
-  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep','vacios','cifras','meteo'];
+  const needsInc = ['actualizaciones','notas','narrativas','hipotesis','mapa','sitrep','vacios','cifras','meteo','tareas'];
   if (needsInc.includes(v)) {
     if (!APP.incActivo) mostrarSelectorInc(v);
     else cargarModulo(v);
@@ -2387,6 +2462,7 @@ function cargarModulo(v) {
   if (v === 'lecciones')       cargarLecciones();
   if (v === 'mapa')            cargarMapaInc();
   if (v === 'meteo')           cargarMeteo();
+  if (v === 'tareas')          cargarTareas();
   if (v === 'sitrep')          cargarSitreps();
   if (v === 'vacios')          cargarVacios();
   if (v === 'cifras')          cargarCifras();
@@ -4756,6 +4832,348 @@ function meteoAgrupar(avisos) {
   });
   out.sort((p, q) => ((NIV[q.color] || 0) - (NIV[p.color] || 0)) || ((p.km || 0) - (q.km || 0)) || (Date.parse((p.tramos[0] || {}).ini) - Date.parse((q.tramos[0] || {}).ini)));
   return out;
+}
+
+// ═══ TAREAS DE GESTIÓN ═══════════════════════════════════════
+const TAR = { lista: [], areas: [], vista: 'kanban', inc: null, ahora: '', timer: null };
+const TAR_ESTADOS = ['Pendiente', 'En curso', 'Bloqueado', 'Completado'];
+const TAR_ICONO = { 'Pendiente': '⬜', 'En curso': '🔄', 'Bloqueado': '⛔', 'Completado': '✅' };
+
+function tarMs(s) {
+  if (!s) return null;
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+}
+function tarFmt(s) {
+  const ms = tarMs(s); if (ms == null) return '—';
+  const d = new Date(ms), z = n => String(n).padStart(2, '0');
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function tarUmbralMin() { return 15; }
+// 'venc' = plazo pasado y sin completar; 'prox' = vence en menos del umbral
+function tarPlazo(t) {
+  if (t.estado === 'Completado') return '';
+  const f = tarMs(t.fin); if (f == null) return '';
+  const ahora = Date.now();
+  if (f < ahora) return 'venc';
+  if (f - ahora <= tarUmbralMin() * 60000) return 'prox';
+  return '';
+}
+
+function cargarTareas() {
+  const sin = document.getElementById('tar-sin-inc'), panel = document.getElementById('tar-panel');
+  if (!APP.incActivo) { if (sin) sin.style.display = 'block'; if (panel) panel.style.display = 'none'; return; }
+  if (sin) sin.style.display = 'none'; if (panel) panel.style.display = 'block';
+  if (TAR.inc !== APP.incActivo.id) { TAR.inc = APP.incActivo.id; TAR.lista = []; TAR.areas = []; }
+  tarRecargar(true);
+  if (TAR.timer) clearInterval(TAR.timer);
+  // El tablero es compartido: se refresca solo mientras se está mirando y no hay ninguna ventana abierta.
+  TAR.timer = setInterval(() => {
+    const v = document.getElementById('view-tareas');
+    if (!v || !v.classList.contains('active')) { clearInterval(TAR.timer); TAR.timer = null; return; }
+    if (document.getElementById('modal-bd')?.classList.contains('open')) return;
+    tarRecargar(false);
+  }, 30000);
+}
+
+function tarRecargar(primera) {
+  const id = APP.incActivo && APP.incActivo.id; if (!id) return;
+  gas('getTareas', { id_incidente: id }, r => {
+    if (!APP.incActivo || APP.incActivo.id !== id) return;
+    TAR.lista = r.tareas || []; TAR.areas = r.areas || []; TAR.ahora = r.ahora || '';
+    tarFiltros(); tarRender(); tarInsignia();
+  }, () => {}, 30000);
+}
+
+function tarInsignia() {
+  const n = TAR.lista.filter(t => tarPlazo(t) === 'venc').length;
+  const b = document.getElementById('bx-tar'); if (!b) return;
+  b.textContent = n; b.style.display = n ? '' : 'none';
+}
+
+function tarFiltros() {
+  const sa = document.getElementById('tar-f-area'), sr = document.getElementById('tar-f-resp');
+  const va = sa.value, vr = sr.value;
+  sa.innerHTML = '<option value="">Todas las áreas</option>' + TAR.areas.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('') + '<option value="__sin">Sin área</option>';
+  const resps = [...new Set(TAR.lista.map(t => t.responsable).filter(Boolean))].sort();
+  sr.innerHTML = '<option value="">Todos los responsables</option>' + resps.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('');
+  sa.value = [...sa.options].some(o => o.value === va) ? va : '';
+  sr.value = [...sr.options].some(o => o.value === vr) ? vr : '';
+}
+
+function tarFiltradas() {
+  const q = (document.getElementById('tar-q').value || '').trim().toLowerCase();
+  const fa = document.getElementById('tar-f-area').value, fr = document.getElementById('tar-f-resp').value, fp = document.getElementById('tar-f-pri').value;
+  return TAR.lista.filter(t =>
+    (!q || (t.tarea + ' ' + t.codigo + ' ' + t.responsable + ' ' + t.area).toLowerCase().includes(q)) &&
+    (!fa || (fa === '__sin' ? !t.area : t.area === fa)) && (!fr || t.responsable === fr) && (!fp || t.prioridad === fp));
+}
+
+const TAR_PESO = { 'Inmediato': 0, 'Urgente': 1, 'Planificado': 2 };
+function tarOrden(a, b) { return (TAR_PESO[a.prioridad] - TAR_PESO[b.prioridad]) || String(a.fin || '9').localeCompare(String(b.fin || '9')) || a.codigo.localeCompare(b.codigo); }
+
+function tarVista(v) {
+  TAR.vista = v;
+  ['kanban', 'lista', 'crono'].forEach(x => document.getElementById('tar-v-' + x).classList.toggle('active', x === v));
+  tarRender();
+}
+
+function tarRender() {
+  const todas = TAR.lista;
+  const cuenta = e => todas.filter(t => t.estado === e).length;
+  const venc = todas.filter(t => tarPlazo(t) === 'venc').length;
+  const pct = todas.length ? Math.round(cuenta('Completado') * 100 / todas.length) : 0;
+  document.getElementById('tar-kpis').innerHTML =
+    `<div class="tar-k"><b>${todas.length}</b><span>Total</span></div>
+     <div class="tar-k"><b>${cuenta('Pendiente')}</b><span>Pendientes</span></div>
+     <div class="tar-k b"><b>${cuenta('En curso')}</b><span>En curso</span></div>
+     <div class="tar-k a"><b>${cuenta('Bloqueado')}</b><span>Bloqueadas</span></div>
+     <div class="tar-k r"><b>${venc}</b><span>Con plazo vencido</span></div>
+     <div class="tar-k g"><b>${pct}%</b><span>Completado</span></div>`;
+  const l = tarFiltradas().sort(tarOrden);
+  const c = document.getElementById('tar-cuerpo');
+  if (!todas.length) { c.innerHTML = '<div class="info-box">Todavía no hay tareas. Pulsa «+ Nueva tarea» para crear la primera. Las áreas se nombran como se quiera desde «⚙ Áreas».</div>'; return; }
+  c.innerHTML = TAR.vista === 'kanban' ? tarHtmlKanban(l) : TAR.vista === 'lista' ? tarHtmlLista(l) : tarHtmlCrono(l);
+  if (TAR.vista === 'kanban') tarArrastre();
+  if (TAR.vista === 'crono' && TAR.zoom && TAR.zoom !== 'auto' && !TAR._centrado) { TAR._centrado = true; tarIrAhora(); }
+}
+
+function tarChips(t) {
+  const p = tarPlazo(t);
+  return `${t.area ? `<span class="tar-chip">${esc(t.area)}</span>` : ''}${t.responsable ? `<span>👤 ${esc(t.responsable)}</span>` : ''}` +
+    (t.fin ? `<span class="tar-plazo ${p}">⏱ ${tarFmt(t.fin)}${p === 'venc' ? ' · vencida' : p === 'prox' ? ' · inminente' : ''}</span>` : '');
+}
+
+function tarHtmlKanban(l) {
+  return `<div class="tar-board">` + TAR_ESTADOS.map((e, ei) => {
+    const items = l.filter(t => t.estado === e);
+    return `<div class="tar-col" data-estado="${e}"><h4><span>${TAR_ICONO[e]} ${e}</span><span>${items.length}</span></h4>` +
+      items.map(t => `<div class="tar-card p-${t.prioridad} ${tarPlazo(t) === 'venc' ? 'venc' : ''}" draggable="true" data-id="${esc(t.id)}">
+        <div class="cod">${esc(t.codigo)} · ${esc(t.prioridad)}</div>
+        <div class="tx" onclick="tarEditar('${esc(t.id)}')">${esc(t.tarea)}</div>
+        <div class="tar-meta">${tarChips(t)}</div>
+        <div class="tar-mover">
+          <button type="button" ${ei === 0 ? 'disabled style="opacity:.3"' : ''} onclick="tarMover('${esc(t.id)}','${TAR_ESTADOS[Math.max(ei - 1, 0)]}')" title="Mover a ${TAR_ESTADOS[Math.max(ei - 1, 0)]}">◀</button>
+          <button type="button" ${ei === 3 ? 'disabled style="opacity:.3"' : ''} onclick="tarMover('${esc(t.id)}','${TAR_ESTADOS[Math.min(ei + 1, 3)]}')" title="Mover a ${TAR_ESTADOS[Math.min(ei + 1, 3)]}">▶</button>
+        </div></div>`).join('') + `</div>`;
+  }).join('') + `</div>`;
+}
+
+function tarArrastre() {
+  const cards = document.querySelectorAll('#tar-cuerpo .tar-card');
+  cards.forEach(c => c.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', c.dataset.id); }));
+  document.querySelectorAll('#tar-cuerpo .tar-col').forEach(col => {
+    col.addEventListener('dragover', ev => { ev.preventDefault(); col.classList.add('over'); });
+    col.addEventListener('dragleave', () => col.classList.remove('over'));
+    col.addEventListener('drop', ev => { ev.preventDefault(); col.classList.remove('over'); tarMover(ev.dataTransfer.getData('text/plain'), col.dataset.estado); });
+  });
+}
+
+function tarMover(id, estado, motivo) {
+  const t = TAR.lista.find(x => x.id === id); if (!t || t.estado === estado) return;
+  if (estado === 'Bloqueado' && motivo === undefined && !t.notas) { tarPedirMotivo(id); return; }
+  const ant = t.estado; t.estado = estado; tarRender();     // se ve al instante; si el servidor falla se deshace
+  gas('moverTarea', { id, estado, motivo: motivo || '', operador: APP.operador }, () => tarRecargar(false),
+    e => { t.estado = ant; tarRender(); });
+}
+
+function tarPedirMotivo(id) {
+  abrirModal('¿Por qué se bloquea?', `<div class="fgr"><div class="fg full"><label>Motivo del bloqueo *</label>
+    <textarea id="tb-motivo" rows="3" placeholder="Qué impide avanzar y de quién depende"></textarea></div></div>`, 'Bloquear tarea', 'btn-p', () => {
+    const m = document.getElementById('tb-motivo').value.trim();
+    if (!m) { toast('Indica el motivo', 'err'); return; }
+    cerrarModales(); tarMover(id, 'Bloqueado', m);
+  });
+}
+
+function tarHtmlLista(l) {
+  if (!l.length) return '<div class="info-box">Ninguna tarea coincide con los filtros.</div>';
+  return `<div class="card" style="padding:0;overflow-x:auto"><table class="tar-lista"><thead><tr><th>Cód.</th><th>Tarea</th><th>Área</th><th>Responsable</th><th>Prioridad</th><th>Plazo</th><th>Estado</th></tr></thead><tbody>` +
+    l.map(t => `<tr class="${tarPlazo(t) === 'venc' ? 'venc' : ''}"><td style="font-family:var(--mono)">${esc(t.codigo)}</td><td class="tx" onclick="tarEditar('${esc(t.id)}')">${esc(t.tarea)}</td>
+      <td>${esc(t.area || '—')}</td><td>${esc(t.responsable || '—')}</td><td>${esc(t.prioridad)}</td>
+      <td class="tar-plazo ${tarPlazo(t)}">${tarFmt(t.fin)}</td><td>${TAR_ICONO[t.estado]} ${esc(t.estado)}</td></tr>`).join('') + `</tbody></table></div>`;
+}
+
+const TAR_ZOOM = { horas: { px: 56, paso: 1, nombre: 'Horas' }, medio: { px: 14, paso: 6, nombre: '6 horas' }, dias: { px: 4, paso: 24, nombre: 'Días' }, semanas: { px: 1.2, paso: 24, nombre: 'Semanas' } };
+function tarZoom(z) { TAR.zoom = z; TAR._centrado = false; tarRender(); }
+function tarIrAhora() {
+  const g = document.getElementById('tar-gantt'), n = g && g.querySelector('.tar-g-now');
+  if (g && n) g.scrollLeft = Math.max(0, n.offsetLeft - g.clientWidth / 2 + 230);
+}
+function tarHtmlCrono(l) {
+  const con = l.filter(t => tarMs(t.fin) != null || tarMs(t.inicio) != null);
+  const sinPlazo = l.filter(t => tarMs(t.fin) == null && tarMs(t.inicio) == null);
+  if (!con.length) return '<div class="info-box">El cronograma necesita tareas con inicio o plazo. Edita una tarea y ponle fecha y hora.</div>';
+  const ahora = Date.now(), z2 = n => String(n).padStart(2, '0');
+  const ts = [ahora];
+  con.forEach(t => { const i = tarMs(t.inicio), f = tarMs(t.fin); if (i != null) ts.push(i); if (f != null) ts.push(f); });
+  let min = Math.min(...ts), max = Math.max(...ts);
+  const span0 = Math.max(max - min, 3600000);
+  min -= Math.max(span0 * 0.03, 1800000); max += Math.max(span0 * 0.03, 1800000);
+  // La escala empieza en una hora en punto para que las marcas cuadren con el reloj.
+  const d0 = new Date(min); d0.setMinutes(0, 0, 0); min = d0.getTime();
+  const span = max - min, horas = span / 3600000;
+  const zoom = TAR.zoom || 'auto';
+  let px, paso;
+  if (zoom === 'auto') {                                        // todo el rango en el ancho disponible
+    const ancho = Math.max((document.getElementById('tar-cuerpo').clientWidth || 900) - 250, 620);
+    px = ancho / horas; paso = px * 1 >= 40 ? 1 : px * 3 >= 40 ? 3 : px * 6 >= 40 ? 6 : px * 12 >= 40 ? 12 : 24;
+  } else { px = TAR_ZOOM[zoom].px; paso = TAR_ZOOM[zoom].paso; }
+  const ancho = Math.max(Math.round(horas * px), 620);
+  const pos = ms => ((ms - min) / span * 100).toFixed(3);
+  const dia = ms => { const d = new Date(ms); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()] + ' ' + z2(d.getDate()) + '/' + z2(d.getMonth() + 1); };
+  // Cabecera de dos niveles: fecha arriba (cada medianoche) y hora debajo (según el zoom).
+  let dias = '', ticks = '';
+  const m0 = new Date(min); m0.setHours(0, 0, 0, 0);
+  for (let d = new Date(m0); d.getTime() <= max; d.setDate(d.getDate() + 1)) {
+    const ms = d.getTime(), sig = new Date(d); sig.setDate(sig.getDate() + 1);
+    const ini = Math.max(ms, min), fin = Math.min(sig.getTime(), max);
+    if (fin <= ini) continue;
+    const etqd = zoom === 'semanas' ? z2(d.getDate()) + '/' + z2(d.getMonth() + 1) : dia(ms);
+    dias += `<div class="tar-g-dia" style="left:${pos(ini)}%;width:${((fin - ini) / span * 100).toFixed(3)}%">${etqd}</div>`;
+  }
+  if (zoom !== 'semanas') {
+    const hh = new Date(min);
+    for (let ms = hh.getTime(); ms <= max; ms += 3600000) {
+      const d = new Date(ms); if (d.getHours() % paso !== 0 && paso > 1) continue;
+      if (paso >= 24 && d.getHours() !== 0) continue;
+      ticks += `<div class="tar-g-tick" style="left:${pos(ms)}%">${paso >= 24 ? '00:00' : z2(d.getHours()) + ':00'}</div>`;
+    }
+  }
+  const nowLine = `<div class="tar-g-now" style="left:${pos(ahora)}%" title="Ahora"></div>`;
+  const filas = con.map(t => {
+    let i = tarMs(t.inicio), f = tarMs(t.fin);
+    if (i == null) i = f - 1800000; if (f == null) f = i + 1800000;      // sin inicio o sin fin: barra corta
+    const mismo = new Date(i).toDateString() === new Date(f).toDateString();
+    const hora = ms => z2(new Date(ms).getHours()) + ':' + z2(new Date(ms).getMinutes());
+    const etq = tarMs(t.fin) == null ? 'desde ' + hora(i) : mismo ? hora(i) + '–' + hora(f) : tarFmt(t.inicio || t.fin) + ' → ' + tarFmt(t.fin);
+    return `<div class="tar-g-row"><div class="tar-g-name" onclick="tarEditar('${esc(t.id)}')" title="${esc(t.tarea)}">${esc(t.codigo)} · ${esc(t.tarea)}</div>
+      <div class="tar-g-track">${nowLine}<div class="tar-g-bar p-${t.prioridad} ${t.estado === 'Completado' ? 'done' : ''}" style="left:${pos(i)}%;width:${Math.max((f - i) / span * 100, 0.15).toFixed(3)}%"
+        onclick="tarEditar('${esc(t.id)}')" title="${esc(t.estado)} · ${tarFmt(t.inicio)} → ${tarFmt(t.fin)}"></div>
+        <div class="tar-g-etq" style="left:calc(${pos(f)}% + 6px)">${etq}</div></div></div>`;
+  }).join('');
+  const sel = [['auto', 'Ajustar a todo']].concat(Object.keys(TAR_ZOOM).map(k => [k, TAR_ZOOM[k].nombre]));
+  const barra = `<div class="fx g8 fw" style="align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--mid)">Escala:</span>` +
+    sel.map(([k, n]) => `<button class="btn ${zoom === k ? 'btn-p' : 'btn-gh'} btn-sm" type="button" onclick="tarZoom('${k}')">${n}</button>`).join('') +
+    `<span style="flex:1"></span><button class="btn btn-gh btn-sm" type="button" onclick="tarIrAhora()">⏱ Ir a ahora</button></div>`;
+  return barra + `<div class="tar-gantt" id="tar-gantt"><div style="width:${230 + ancho}px">
+    <div class="tar-g-row tar-g-head"><div class="tar-g-name">Tarea</div><div class="tar-g-track" style="height:44px">${dias}${ticks}</div></div>${filas}</div></div>` +
+    (sinPlazo.length ? `<div style="font-size:12.5px;color:var(--mid);margin-top:8px">Sin fechas (no salen en el cronograma): ${sinPlazo.map(t => esc(t.codigo)).join(', ')}</div>` : '') +
+    `<div style="font-size:12px;color:var(--muted);margin-top:6px">La línea azul marca el momento actual. Para una emergencia larga, usa «Horas» o «6 horas» y desplázate; «Días» y «Semanas» dan la visión de conjunto. Pulsa una barra para editar la tarea.</div>`;
+}
+
+// ── Crear y editar ──
+function tarAhoraLocal(offsetMin) {
+  const d = new Date(Date.now() + (offsetMin || 0) * 60000), z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function tarEditar(id) {
+  if (!APP.incActivo) { toast('Selecciona un incidente primero', 'err'); return; }
+  const t = id ? TAR.lista.find(x => x.id === id) : null;
+  if (id && !t) return;
+  const v = t || { tarea: '', area: '', responsable: '', prioridad: 'Urgente', estado: 'Pendiente', inicio: '', fin: '', notas: '' };
+  const aOps = ['<option value="">Sin área</option>'].concat(TAR.areas.map(a => `<option value="${esc(a)}" ${a === v.area ? 'selected' : ''}>${esc(a)}</option>`)).join('');
+  const resps = [...new Set(TAR.lista.map(x => x.responsable).filter(Boolean).concat(APP.operador ? [APP.operador] : []))];
+  abrirModal(t ? 'Editar tarea ' + t.codigo : 'Nueva tarea', `
+    <div class="fgr">
+      <div class="fg full"><label>Qué hay que hacer *</label><textarea id="tr-tarea" rows="2" maxlength="300">${esc(v.tarea)}</textarea></div>
+      <div class="fg"><label>Área</label><select id="tr-area">${aOps}</select>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">¿Otra? Créala en «⚙ Áreas».</div></div>
+      <div class="fg"><label>Responsable</label><input id="tr-resp" type="text" list="tr-resps" value="${esc(v.responsable)}" placeholder="Persona o equipo">
+        <datalist id="tr-resps">${resps.map(r => `<option value="${esc(r)}">`).join('')}</datalist></div>
+      <div class="fg"><label>Prioridad</label><select id="tr-pri">${['Inmediato', 'Urgente', 'Planificado'].map(p => `<option ${p === v.prioridad ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+      <div class="fg"><label>Estado</label><select id="tr-est">${TAR_ESTADOS.map(p => `<option ${p === v.estado ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+      <div class="fg"><label>Inicio</label><input id="tr-ini" type="datetime-local" value="${esc((v.inicio || '').replace(' ', 'T'))}"></div>
+      <div class="fg"><label>Plazo (fin)</label><input id="tr-fin" type="datetime-local" value="${esc((v.fin || '').replace(' ', 'T'))}"></div>
+      <div class="fg full"><label>Notas <span style="font-weight:400;color:var(--muted)">(obligatoria si se bloquea)</span></label><textarea id="tr-notas" rows="2" maxlength="1000">${esc(v.notas)}</textarea></div>
+      <div class="fg full" style="flex-direction:row;gap:6px;flex-wrap:wrap">
+        ${[15, 30, 60, 120].map(m => `<button class="btn btn-gh btn-sm" type="button" onclick="document.getElementById('tr-fin').value=tarAhoraLocal(${m})">Plazo en ${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}
+      </div>
+      ${t ? `<div class="fg full"><button class="btn btn-gh btn-sm" type="button" style="color:var(--red);align-self:flex-start" onclick="tarBorrar('${esc(t.id)}')">Eliminar tarea</button>
+        <div style="font-size:11.5px;color:var(--muted)">Creada por ${esc(t.creada_por || '—')} · ${esc(t.creada_en || '')}${t.modificada_por ? ' · última modificación de ' + esc(t.modificada_por) : ''}</div></div>` : ''}
+    </div>`, t ? 'Guardar cambios' : 'Crear tarea', 'btn-p', () => {
+    const tarea = document.getElementById('tr-tarea').value.trim();
+    if (!tarea) { toast('Escribe qué hay que hacer', 'err'); return; }
+    const est = document.getElementById('tr-est').value, notas = document.getElementById('tr-notas').value.trim();
+    if (est === 'Bloqueado' && !notas) { toast('Una tarea bloqueada necesita una nota con el motivo', 'err'); return; }
+    const ini = document.getElementById('tr-ini').value, fin = document.getElementById('tr-fin').value;
+    if (ini && fin && fin < ini) { toast('El plazo no puede ser anterior al inicio', 'err'); return; }
+    gas('guardarTarea', { id: t ? t.id : '', id_incidente: APP.incActivo.id, tarea, area: document.getElementById('tr-area').value,
+      responsable: document.getElementById('tr-resp').value, prioridad: document.getElementById('tr-pri').value, estado: est,
+      inicio: ini, fin, notas, operador: APP.operador }, () => { cerrarModales(); toast(t ? 'Tarea actualizada' : 'Tarea creada', 'ok'); tarRecargar(false); });
+  });
+}
+
+function tarBorrar(id) {
+  const t = TAR.lista.find(x => x.id === id); if (!t) return;
+  abrirModal('Eliminar tarea', `<div style="font-size:14px">¿Eliminar <strong>${esc(t.codigo)} · ${esc(t.tarea)}</strong>? No se puede deshacer, aunque queda constancia en el historial de ARGOS.</div>`, 'Eliminar', 'btn-r', () => {
+    gas('borrarTarea', { id, operador: APP.operador }, () => { cerrarModales(); toast('Tarea eliminada', 'ok'); tarRecargar(false); });
+  });
+}
+
+// ── Áreas con el nombre que se quiera ──
+function tarAreas() {
+  if (!APP.incActivo) return;
+  const fila = (nombre, ant) => `<div class="fx g8 tar-area-fila" style="margin-bottom:6px"><input type="text" class="tar-area-in" maxlength="60" value="${esc(nombre)}" data-ant="${esc(ant)}" style="flex:1" placeholder="Nombre del área">
+    <button class="btn btn-gh btn-sm" type="button" onclick="this.parentNode.remove()" title="Quitar">✕</button></div>`;
+  abrirModal('Áreas de trabajo', `<div style="font-size:13px;color:var(--mid);margin-bottom:10px">Pon el nombre que quieras (por ejemplo, el de un equipo, una zona o una función). Si cambias un nombre, sus tareas pasan al nuevo; si quitas un área, sus tareas quedan «Sin área».</div>
+    <div id="tar-areas-lista">${TAR.areas.map(a => fila(a, a)).join('')}</div>
+    <button class="btn btn-gh btn-sm" type="button" onclick="document.getElementById('tar-areas-lista').insertAdjacentHTML('beforeend', tarFilaArea())">+ Añadir área</button>`, 'Guardar áreas', 'btn-p', () => {
+    const areas = [...document.querySelectorAll('#tar-areas-lista .tar-area-in')].map(i => ({ nombre: i.value.trim(), anterior: i.dataset.ant || '' })).filter(a => a.nombre);
+    gas('guardarAreasTareas', { id_incidente: APP.incActivo.id, areas, operador: APP.operador }, r => {
+      cerrarModales(); TAR.lista = r.tareas || TAR.lista; TAR.areas = r.areas || []; tarFiltros(); tarRender(); toast('Áreas guardadas', 'ok');
+    });
+  });
+}
+function tarFilaArea() {
+  return `<div class="fx g8 tar-area-fila" style="margin-bottom:6px"><input type="text" class="tar-area-in" maxlength="60" value="" data-ant="" style="flex:1" placeholder="Nombre del área">
+    <button class="btn btn-gh btn-sm" type="button" onclick="this.parentNode.remove()" title="Quitar">✕</button></div>`;
+}
+
+// ── Compartir e imprimir ──
+function tarCopiar() {
+  if (!APP.incActivo) return;
+  gas('getTareasTexto', { id_incidente: APP.incActivo.id }, r => {
+    const fin = () => toast('Tareas copiadas', 'ok');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r.texto).then(fin, () => tarCopiaManual(r.texto));
+    else tarCopiaManual(r.texto);
+  });
+}
+function tarCopiaManual(texto) {
+  abrirModal('Copiar tareas', `<textarea id="tar-txt" rows="14" style="width:100%;font-family:var(--mono);font-size:12px">${esc(texto)}</textarea>`, 'Cerrar', 'btn-gh', cerrarModales);
+  setTimeout(() => { const e = document.getElementById('tar-txt'); if (e) { e.focus(); e.select(); } }, 50);
+}
+function tarSlack() {
+  if (!APP.incActivo) return;
+  abrirModal('Enviar el tablero a Slack', `<div style="font-size:14px">Se enviará al canal de Slack del incidente un resumen de las tareas, agrupado por estado. ¿Continuar?</div>`, 'Enviar a Slack', 'btn-p', () => {
+    gas('enviarTareasSlack', { id_incidente: APP.incActivo.id, operador: APP.operador }, () => { cerrarModales(); toast('Tareas enviadas a Slack', 'ok'); });
+  });
+}
+function tarImprimir() {
+  if (!APP.incActivo) return;
+  const l = TAR.lista.slice().sort(tarOrden);
+  if (!l.length) { toast('No hay tareas que imprimir', 'err'); return; }
+  const ahora = new Date().toLocaleString('es-ES');
+  const hechas = l.filter(t => t.estado === 'Completado').length;
+  const filas = ['Bloqueado', 'En curso', 'Pendiente', 'Completado'].map(e => {
+    const it = l.filter(t => t.estado === e); if (!it.length) return '';
+    return `<tr class="gr"><td colspan="7">${TAR_ICONO[e]} ${e.toUpperCase()} (${it.length})</td></tr>` + it.map(t => `<tr class="${tarPlazo(t) === 'venc' ? 'v' : ''}">
+      <td class="m">${esc(t.codigo)}</td><td>${esc(t.tarea)}${t.notas ? `<div class="n">${esc(t.notas)}</div>` : ''}</td><td>${esc(t.area || '—')}</td><td>${esc(t.responsable || '—')}</td>
+      <td class="p-${t.prioridad}">${esc(t.prioridad)}</td><td>${tarFmt(t.inicio)}</td><td>${tarFmt(t.fin)}${tarPlazo(t) === 'venc' ? ' ⚠' : ''}</td></tr>`).join('');
+  }).join('');
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Tareas de gestión · ${esc(APP.incActivo.nombre || '')}</title><style>
+    @page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#1d2939;font-size:11px}
+    h1{font-size:18px;margin:0;color:#0F3460}.sub{color:#555;margin:2px 0 10px}table{width:100%;border-collapse:collapse}
+    th{background:#0F3460;color:#fff;text-align:left;padding:5px 6px;font-size:10.5px}td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top}
+    tr.gr td{background:#EEF2F7;font-weight:700}tr.v td{background:#FFF1F1}.m{font-family:monospace}.n{color:#666;font-size:10px;margin-top:2px}
+    .p-Inmediato{color:#B91C1C;font-weight:700}.p-Urgente{color:#B45309;font-weight:700}.p-Planificado{color:#047857}
+    </style></head><body><h1>Tareas de gestión</h1><div class="sub">${esc(APP.incActivo.nombre || APP.incActivo.id)} · ${esc(APP.incActivo.id)} · impreso el ${esc(ahora)} · ${hechas} de ${l.length} completadas</div>
+    <table><thead><tr><th>Cód.</th><th>Tarea</th><th>Área</th><th>Responsable</th><th>Prioridad</th><th>Inicio</th><th>Plazo</th></tr></thead><tbody>${filas}</tbody></table>
+    <script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('El navegador ha bloqueado la ventana de impresión. Permite las ventanas emergentes para ARGOS.', 'err'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 function cargarMeteo() {
