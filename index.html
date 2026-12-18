@@ -835,6 +835,19 @@ body.gas-lento #gas-pill{display:flex}
             <div class="card-title" style="display:flex;align-items:center;gap:8px">🌦 Avisos oficiales de AEMET en la zona
               <button class="btn btn-gh btn-sm" id="meteo-btn" type="button" style="margin-left:auto" onclick="meteoCargar(true)">↻ Consultar</button></div>
             <div id="meteo-cuerpo" style="font-size:14px;color:var(--muted)">Pulsa «Consultar» para ver los avisos de AEMET (amarillo o superior) que afectan a este incidente.</div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">Mapas de AEMET</div>
+              <div class="fx g8 fw" style="align-items:center">
+                <select id="meteo-radar" style="max-width:170px"></select>
+                <button class="btn btn-gh btn-sm" type="button" onclick="meteoMapa('radar_regional')">📡 Radar</button>
+                <button class="btn btn-gh btn-sm" type="button" onclick="meteoMapa('radar_nacional')">📡 Radar España</button>
+                <button class="btn btn-gh btn-sm" type="button" onclick="meteoMapa('rayos')">⚡ Rayos</button>
+                <button class="btn btn-gh btn-sm" type="button" id="meteo-inc-btn" onclick="meteoMapa('incendios_estimado')">🔥 Riesgo de incendios hoy</button>
+                <button class="btn btn-gh btn-sm" type="button" onclick="meteoMapa('incendios_previsto',1)">🔥 Mañana</button>
+                <button class="btn btn-gh btn-sm" type="button" onclick="meteoMapa('incendios_previsto',2)">🔥 Pasado</button>
+              </div>
+              <div id="meteo-img" style="margin-top:10px"></div>
+            </div>
           </div>
           <div class="card" style="margin-bottom:14px">
             <div class="card-title">Nueva actualización</div>
@@ -3432,6 +3445,7 @@ function cargarActualizaciones() {
   resetDraftsPanel();
   cifFranja();
   meteoCargar(false);
+  meteoOpciones();
   gas('getActualizaciones', APP.incActivo.id, res => {
     APP.acts = res.data || [];
     renderActs(APP.acts);
@@ -4699,6 +4713,37 @@ function meteoCargar(manual) {
       (r.sugerirFcost ? '<div class="info-box" style="margin-top:8px">Hay avisos de fenómenos costeros y el tipo del incidente no es FCOST. Si procede, cámbialo en la ficha del incidente.</div>' : '');
   }, e => { cuerpo.innerHTML = `<div class="warn-box"><span>No se ha podido consultar AEMET: ${esc(String(e && e.message || e || ''))}</span></div>`; }, 120000);
 }
+
+const METEO_RADARES = [['am','Almería'],['sa','Asturias'],['pm','Baleares (Palma)'],['ba','Barcelona'],['ss','Bizkaia'],['cc','Cáceres'],['co','A Coruña'],['ca','Las Palmas'],['ma','Madrid'],['ml','Málaga'],['mu','Murcia'],['vd','Palencia'],['se','Sevilla'],['va','Valencia'],['za','Zaragoza']];
+function meteoOpciones() {
+  const sel = document.getElementById('meteo-radar'); if (!sel || !APP.incActivo) return;
+  if (!sel.options.length) sel.innerHTML = METEO_RADARES.map(r => `<option value="${r[0]}">${esc(r[1])}</option>`).join('');
+  document.getElementById('meteo-img').innerHTML = '';
+  APP.meteoArea = 'p';
+  const idInc = APP.incActivo.id;
+  gas('getOpcionesMeteoIncidente', { id_incidente: idInc }, r => {
+    if (!r.ok || !APP.incActivo || APP.incActivo.id !== idInc) return;
+    if (r.radar) sel.value = r.radar;
+    APP.meteoArea = r.area || 'p';
+    const b = document.getElementById('meteo-inc-btn'); if (b) b.style.fontWeight = r.incendio ? '700' : '';
+  }, () => {});
+}
+function meteoMapa(producto, dia) {
+  const cont = document.getElementById('meteo-img'); if (!cont || !APP.incActivo) return;
+  const idInc = APP.incActivo.id;
+  cont.innerHTML = '<div class="sp" style="margin:6px 0"></div>';
+  gas('getProductoMeteo', { producto: producto, radar: (document.getElementById('meteo-radar') || {}).value, area: APP.meteoArea || 'p', dia: dia || 1 }, r => {
+    if (!APP.incActivo || APP.incActivo.id !== idInc) return;
+    if (!r.ok) { cont.innerHTML = `<div class="warn-box"><span>${esc(r.error || 'No se ha podido obtener el mapa de AEMET.')}</span></div>`; return; }
+    const src = 'data:' + r.mime + ';base64,' + r.b64;
+    const ext = r.mime === 'image/gif' ? 'gif' : r.mime === 'image/png' ? 'png' : 'jpg';
+    cont.innerHTML = `<div style="font-weight:600;font-size:13.5px">${esc(r.titulo)}</div>
+      <img src="${src}" alt="${esc(r.titulo)}" style="max-width:100%;border:1px solid var(--border);border-radius:8px;margin-top:4px;background:#fff">
+      <div style="font-size:12px;color:var(--muted)">Fuente: AEMET${r.fecha ? ' · producto del ' + esc(r.fecha) : ''} · consultado a las ${esc(r.consultado)}
+        · <a href="${src}" download="AEMET_${esc(producto)}.${ext}">Descargar</a></div>`;
+  }, e => { cont.innerHTML = `<div class="warn-box"><span>No se ha podido consultar AEMET: ${esc(String(e && e.message || e || ''))}</span></div>`; }, 120000);
+}
+
 // Pasa un aviso al formulario de nueva actualización (el operador lo revisa antes de guardar)
 function meteoUsar(i) {
   const a = (APP.meteoAvisos || [])[i]; if (!a) return;
