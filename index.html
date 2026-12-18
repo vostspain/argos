@@ -706,9 +706,6 @@ body.gas-lento #gas-pill{display:flex}
     <span id="ib-nombre">—</span>
     <span id="ib-id">—</span>
     <div style="margin-left:auto;display:flex;gap:8px">
-      <button class="btn btn-gh btn-sm" onclick="informeSlackAhora()">💬 Informe a Slack</button>
-      <button class="btn btn-gh btn-sm" onclick="abrirNotaActivacion()">📰 Nota de activación</button>
-      <button class="btn btn-gh btn-sm" onclick="abrirPodcast()">🎙 Podcast</button>
       <button class="btn btn-gh btn-sm" onclick="APP.incActivo=null;ocultarBanner()">× Deseleccionar</button>
     </div>
   </div>
@@ -922,6 +919,14 @@ body.gas-lento #gas-pill{display:flex}
                 <button class="btn btn-g btn-sm" id="btn-marcar-pub" onclick="marcarPublicado()">✓ Marcar como publicado</button>
               </div>
               <div id="advertencias-act" style="margin-top:10px"></div>
+            </div>
+            <div id="comm-incidente" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+              <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px">Del incidente completo</div>
+              <div class="fx g8 fw">
+                <button class="btn btn-gh btn-sm" id="btn-informe-slack" onclick="informeSlackAhora()" title="Envía a Slack un informe con la situación actual del incidente">💬 Informe a Slack</button>
+                <button class="btn btn-gh btn-sm" id="btn-nota-activ" onclick="abrirNotaActivacion()" title="Redacta la nota de activación del incidente">📰 Nota de activación</button>
+                <button class="btn btn-gh btn-sm" id="btn-podcast" onclick="abrirPodcast()" title="Prepara el guion de podcast del incidente">🎙 Podcast</button>
+              </div>
             </div>
           </div>
         </div>
