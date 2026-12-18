@@ -1987,8 +1987,7 @@ function renderizarMarcadores(incs) {
     </div>`);
     marker.addTo(_mapaDash);
   });
-  if (bounds.length === 1) _mapaDash.setView(bounds[0], 12);
-  else if (bounds.length > 1) _mapaDash.fitBounds(bounds, { padding: [30, 30] });
+  // El encuadre lo decide quien usa el mapa: no se hace zoom automático a los incidentes.
 }
 
 // ── Boyas de Puertos del Estado en el mapa del panel ──
@@ -2299,8 +2298,16 @@ function pintarSaihPanel() {
 function inicializarMapaDashboard(datosIniciales) {
   if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarSaihPanel(); pintarDepPanel(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
-  _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true })
-    .setView([40.4637, -3.7492], 6);
+  // Encuadre: el último que dejó el operador en este navegador; si no hay, España.
+  let vista = { c: [40.4637, -3.7492], z: 6 };
+  try {
+    const g = JSON.parse(localStorage.getItem('argos_mapa_dash') || 'null');
+    if (g && isFinite(g.lat) && isFinite(g.lng) && isFinite(g.z) && Math.abs(g.lat) <= 90 && Math.abs(g.lng) <= 180 && g.z >= 1 && g.z <= 18) vista = { c: [g.lat, g.lng], z: g.z };
+  } catch (_) {}
+  _mapaDash = L.map('mapa-dashboard', { zoomControl: true, scrollWheelZoom: true }).setView(vista.c, vista.z);
+  _mapaDash.on('moveend', () => {
+    try { const c = _mapaDash.getCenter(); localStorage.setItem('argos_mapa_dash', JSON.stringify({ lat: c.lat, lng: c.lng, z: _mapaDash.getZoom() })); } catch (_) {}
+  });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap',
     maxZoom: 18,
@@ -2341,8 +2348,7 @@ function actualizarMapaDashboard() {
       </div>`);
       marker.addTo(_mapaDash);
     });
-    if (bounds.length === 1) { _mapaDash.setView(bounds[0], 12); }
-    else if (bounds.length > 1) { _mapaDash.fitBounds(bounds, { padding: [30, 30] }); }
+    // Sin zoom automático: el mapa se queda como lo ha dejado el operador.
   });
 }
 
