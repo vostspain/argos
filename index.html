@@ -1421,6 +1421,7 @@ body.gas-lento #gas-pill{display:flex}
           <span style="flex:1"></span>
           <button class="btn btn-gh btn-sm" type="button" onclick="tarCopiar()">📋 Copiar texto</button>
           <button class="btn btn-gh btn-sm" type="button" onclick="tarSlack()">💬 Enviar a Slack</button>
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarRegistro()" title="Quién hizo qué y cuándo">🧾 Registro</button>
           <button class="btn btn-gh btn-sm" type="button" onclick="tarImprimir()">🖨 Imprimir</button>
         </div>
       </div>
@@ -5120,8 +5121,13 @@ function tarEditar(id) {
       <div class="fg full" style="flex-direction:row;gap:6px;flex-wrap:wrap">
         ${[15, 30, 60, 120].map(m => `<button class="btn btn-gh btn-sm" type="button" onclick="document.getElementById('tr-fin').value=tarAhoraLocal(${m})">Plazo en ${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}
       </div>
-      ${t ? `<div class="fg full"><button class="btn btn-gh btn-sm" type="button" style="color:var(--red);align-self:flex-start" onclick="tarBorrar('${esc(t.id)}')">Eliminar tarea</button>
-        <div style="font-size:11.5px;color:var(--muted)">Creada por ${esc(t.creada_por || '—')} · ${esc(t.creada_en || '')}${t.modificada_por ? ' · última modificación de ' + esc(t.modificada_por) : ''}</div></div>` : ''}
+      ${t ? `<div class="fg full"><div style="font-size:12.5px;color:var(--mid);line-height:1.6;border-top:1px solid var(--border);padding-top:8px">
+          <strong>Trazabilidad</strong><br>
+          Alta: ${esc(t.creada_por || 'sin identificar')} · ${esc(t.creada_en || '—')}<br>
+          ${t.modificada_por ? `Último cambio: ${esc(t.modificada_por)} · ${esc(t.modificada_en || '')}<br>` : ''}
+          ${t.completada_en ? `Completada: ${esc(t.completada_en)}<br>` : ''}
+          <button class="btn btn-gh btn-sm" type="button" onclick="tarRegistro('${esc(t.id)}')">🧾 Ver el registro completo de esta tarea</button>
+          <button class="btn btn-gh btn-sm" type="button" style="color:var(--red)" onclick="tarBorrar('${esc(t.id)}')">Eliminar tarea</button></div></div>` : ''}
     </div>`, t ? 'Guardar cambios' : 'Crear tarea', 'btn-p', () => {
     const tarea = document.getElementById('tr-tarea').value.trim();
     if (!tarea) { toast('Escribe qué hay que hacer', 'err'); return; }
@@ -5139,6 +5145,23 @@ function tarBorrar(id) {
   const t = TAR.lista.find(x => x.id === id); if (!t) return;
   abrirModal('Eliminar tarea', `<div style="font-size:14px">¿Eliminar <strong>${esc(t.codigo)} · ${esc(t.tarea)}</strong>? No se puede deshacer, aunque queda constancia en el historial de ARGOS.</div>`, 'Eliminar', 'btn-r', () => {
     gas('borrarTarea', { id, operador: APP.operador }, () => { cerrarModales(); toast('Tarea eliminada', 'ok'); tarRecargar(false); });
+  });
+}
+
+
+// ── Trazabilidad: quién hizo qué y cuándo ──
+function tarRegistro(idTarea) {
+  if (!APP.incActivo) return;
+  const t = idTarea ? TAR.lista.find(x => x.id === idTarea) : null;
+  gas('getHistorialTareas', { id_incidente: APP.incActivo.id, id_tarea: idTarea || '' }, r => {
+    const regs = (r.registros || []).slice().reverse();      // lo más reciente arriba
+    const cuerpo = regs.length ? `<div style="max-height:60vh;overflow:auto"><table class="tar-lista"><thead><tr><th>Fecha y hora</th><th>Tarea</th><th>Operador</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>` +
+      regs.map(x => `<tr><td style="white-space:nowrap;font-family:var(--mono);font-size:12px">${esc(x.fecha)}</td><td style="font-family:var(--mono)">${esc(x.codigo || '—')}</td><td>${esc(x.operador)}</td><td><strong>${esc(x.accion)}</strong></td><td style="color:var(--mid)">${esc(x.detalle)}</td></tr>`).join('') + `</tbody></table></div>`
+      : '<div class="info-box">Todavía no hay registros.</div>';
+    abrirModal(t ? 'Registro de la tarea ' + t.codigo : 'Registro de las tareas del incidente',
+      `<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Cada alta, cambio de estado, de plazo o de responsable, y cada eliminación, con el operador y la hora. No se puede editar desde ARGOS.</div>` + cuerpo,
+      'Cerrar', 'btn-gh', cerrarModales);
+    const mo = document.querySelector('#modal-bd .modal'); if (mo) mo.style.width = 'min(980px,96vw)';
   });
 }
 
