@@ -7282,12 +7282,83 @@ function _monDork(prefijo, topos, vecs, respaldo, conVec) {
   return (prefijo + ' ' + t + (grupo ? ' ' + grupo : '')).replace(/\s+/g, ' ').trim();
 }
 
-function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles, desde }) {
+// ── Fuentes oficiales por comunidad: dominios institucionales y detección de la comunidad del incidente ──
+const _MON_CCAA_WEB = {
+  'Andalucía': ['juntadeandalucia.es', '112andalucia.es'], 'Aragón': ['aragon.es'], 'Asturias': ['asturias.es', '112asturias.es'],
+  'Illes Balears': ['caib.es'], 'Canarias': ['gobiernodecanarias.org'], 'Cantabria': ['cantabria.es'],
+  'Castilla y León': ['jcyl.es'], 'Castilla-La Mancha': ['castillalamancha.es'], 'Cataluña': ['gencat.cat'],
+  'C. Valenciana': ['gva.es'], 'Extremadura': ['juntaex.es'], 'Galicia': ['xunta.gal'], 'Madrid': ['comunidad.madrid'],
+  'Murcia': ['carm.es'], 'Navarra': ['navarra.es'], 'País Vasco': ['euskadi.eus'], 'La Rioja': ['larioja.org'],
+  'Ceuta': ['ceuta.es'], 'Melilla': ['melilla.es']
+};
+const _MON_WEB_NACIONAL = ['gob.es', 'aemet.es', 'dgt.es', 'proteccioncivil.es'];
+// [nombre en texto (sin tildes), comunidad, lat, lon de la capital]
+const _MON_PROV = [
+  ['a coruna','Galicia',43.37,-8.40],['lugo','Galicia',43.01,-7.56],['ourense','Galicia',42.34,-7.86],['pontevedra','Galicia',42.43,-8.64],
+  ['asturias','Asturias',43.36,-5.85],['cantabria','Cantabria',43.46,-3.80],['bizkaia','País Vasco',43.26,-2.93],['gipuzkoa','País Vasco',43.32,-1.98],
+  ['alava','País Vasco',42.85,-2.67],['navarra','Navarra',42.82,-1.64],['la rioja','La Rioja',42.47,-2.45],['huesca','Aragón',42.14,-0.41],
+  ['zaragoza','Aragón',41.65,-0.88],['teruel','Aragón',40.34,-1.11],['lleida','Cataluña',41.62,0.62],['girona','Cataluña',41.98,2.82],
+  ['barcelona','Cataluña',41.39,2.17],['tarragona','Cataluña',41.12,1.25],['castellon','C. Valenciana',39.99,-0.04],['valencia','C. Valenciana',39.47,-0.38],
+  ['alicante','C. Valenciana',38.35,-0.48],['murcia','Murcia',37.99,-1.13],['albacete','Castilla-La Mancha',38.99,-1.86],['ciudad real','Castilla-La Mancha',38.99,-3.93],
+  ['cuenca','Castilla-La Mancha',40.07,-2.14],['guadalajara','Castilla-La Mancha',40.63,-3.17],['toledo','Castilla-La Mancha',39.86,-4.02],['madrid','Madrid',40.42,-3.70],
+  ['avila','Castilla y León',40.66,-4.70],['burgos','Castilla y León',42.34,-3.70],['leon','Castilla y León',42.60,-5.57],['palencia','Castilla y León',42.01,-4.53],
+  ['salamanca','Castilla y León',40.97,-5.66],['segovia','Castilla y León',40.95,-4.12],['soria','Castilla y León',41.76,-2.47],['valladolid','Castilla y León',41.65,-4.72],
+  ['zamora','Castilla y León',41.50,-5.75],['caceres','Extremadura',39.47,-6.37],['badajoz','Extremadura',38.88,-6.97],['huelva','Andalucía',37.26,-6.95],
+  ['sevilla','Andalucía',37.39,-5.98],['cadiz','Andalucía',36.53,-6.29],['cordoba','Andalucía',37.89,-4.78],['malaga','Andalucía',36.72,-4.42],
+  ['granada','Andalucía',37.18,-3.60],['jaen','Andalucía',37.77,-3.79],['almeria','Andalucía',36.84,-2.46],['illes balears','Illes Balears',39.57,2.65],
+  ['las palmas','Canarias',28.12,-15.43],['santa cruz de tenerife','Canarias',28.47,-16.25],['ceuta','Ceuta',35.89,-5.32],['melilla','Melilla',35.29,-2.94]
+];
+// Nombres de comunidad y capitales o ciudades que no se llaman como su provincia
+const _MON_ALIAS = [
+  ['pais vasco','País Vasco'],['euskadi','País Vasco'],['bilbao','País Vasco'],['vitoria','País Vasco'],['donostia','País Vasco'],['san sebastian','País Vasco'],
+  ['galicia','Galicia'],['vigo','Galicia'],['santiago de compostela','Galicia'],['andalucia','Andalucía'],['aragon','Aragón'],['principado de asturias','Asturias'],
+  ['oviedo','Asturias'],['gijon','Asturias'],['santander','Cantabria'],['baleares','Illes Balears'],['mallorca','Illes Balears'],['ibiza','Illes Balears'],['menorca','Illes Balears'],
+  ['palma','Illes Balears'],['canarias','Canarias'],['tenerife','Canarias'],['gran canaria','Canarias'],['castilla y leon','Castilla y León'],['castilla-la mancha','Castilla-La Mancha'],
+  ['castilla la mancha','Castilla-La Mancha'],['cataluna','Cataluña'],['catalunya','Cataluña'],['comunitat valenciana','C. Valenciana'],['comunidad valenciana','C. Valenciana'],
+  ['extremadura','Extremadura'],['comunidad de madrid','Madrid'],['region de murcia','Murcia'],['cartagena','Murcia'],['pamplona','Navarra'],['logrono','La Rioja'],
+  ['san sebastian de los reyes','Madrid'],['alcala de henares','Madrid'],['getafe','Madrid'],['santurtzi','País Vasco'],['barakaldo','País Vasco'],['getxo','País Vasco']
+];
+function _monSinTildes(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\- ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+function _monCoord(v) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(n) ? n : null; }
+// Devuelve las comunidades que corresponden al incidente (máx. 2): 1.º las de las fuentes vinculadas, 2.º las que nombra el texto, 3.º la capital de provincia más cercana
+function _monDetectarCcaa({ textos, ccaas, lat, lon }) {
+  const out = [];
+  const add = c => { if (c && _MON_CCAA_WEB[c] && out.indexOf(c) < 0) out.push(c); };
+  (ccaas || []).forEach(c => {
+    const k = _monSinTildes(c);
+    const al = _MON_ALIAS.find(a => a[0] === k); if (al) return add(al[1]);
+    const nombre = Object.keys(_MON_CCAA_WEB).find(n => _monSinTildes(n) === k); add(nombre);
+  });
+  const txt = ' ' + _monSinTildes((textos || []).join(' ; ')) + ' ';
+  const hallazgos = [];
+  _MON_PROV.forEach(p => { const i = txt.indexOf(' ' + p[0] + ' '); if (i >= 0) hallazgos.push([i, p[1]]); });
+  _MON_ALIAS.forEach(a => { const i = txt.indexOf(' ' + a[0] + ' '); if (i >= 0) hallazgos.push([i, a[1]]); });
+  hallazgos.sort((a, b) => a[0] - b[0]).forEach(h => add(h[1]));
+  if (!out.length && lat != null && lon != null) {
+    let best = null, bd = 1e9;
+    _MON_PROV.forEach(p => { const d = Math.pow(p[2] - lat, 2) + Math.pow((p[3] - lon) * 0.75, 2); if (d < bd) { bd = d; best = p; } });
+    if (best && bd < 9) add(best[1]);
+  }
+  return out.slice(0, 2);
+}
+// Dominios de las webs oficiales vinculadas al incidente (sin redes sociales)
+function _monDominios(webs) {
+  const redes = /(^|\.)(x\.com|twitter\.com|facebook\.com|instagram\.com|t\.me|telegram\.me|youtube\.com|youtu\.be|tiktok\.com|bsky\.app|linkedin\.com|wa\.me|whatsapp\.com)$/;
+  const out = [];
+  (webs || []).forEach(w => {
+    let h = ''; try { h = new URL(/^https?:\/\//i.test(w) ? w : 'https://' + w).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return; }
+    if (h && h.indexOf('.') > 0 && !redes.test(h) && out.indexOf(h) < 0) out.push(h);
+  });
+  return out;
+}
+
+function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles, desde, websOficiales, ccaas, lat, lon }) {
   variantes = Array.isArray(variantes) ? variantes : [];
   vectores  = Array.isArray(vectores)  ? vectores  : [];
   excluir   = Array.isArray(excluir)   ? excluir   : [];
   const tc = _monTipoCorto(tipo);
-  let topos = _monUnicos([ubi, ...variantes].map(_monLimpia).filter(x => x.length >= 2));
+  // «Santander, Cantabria» se busca como «Santander»: la frase completa con la provincia casi nunca aparece tal cual en una publicación
+  let topos = _monUnicos([String(ubi || '').split(',')[0], ...variantes].map(_monLimpia).filter(x => x.length >= 2));
   if (!topos.length) topos = [tc || 'incidente'];
   const t0 = topos[0];
   const vecs = _monUnicos(vectores.map(v => String(v || '').trim()).filter(Boolean));
@@ -7300,7 +7371,14 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles
   const vecWeb = _monUnicos(vecs.map(v => _monLimpia(String(v).replace(/^#/, ''))).filter(v => v.length >= 3 && v.split(' ').length <= 2)).slice(0, 3);
   const qVec = `"${t0}" ` + (vecWeb.length ? vecWeb.map(v => '"' + v + '"').join(' OR ') : (tc || ''));
   const gweb = (q, extra) => `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=es&gl=es${extra || ''}`;
-  const qOf = `${qBase} site:gob.es OR site:aemet.es OR site:dgt.es OR site:euskadi.eus OR site:112.es`;
+  // Fuentes oficiales: 1.º las webs vinculadas al incidente, 2.º las de la comunidad que corresponde, 3.º las estatales
+  const ccaaInc = _monDetectarCcaa({ textos: [ubi].concat(variantes), ccaas, lat, lon });
+  let dom = _monDominios(websOficiales).slice(0, 4);
+  ccaaInc.forEach(c => _MON_CCAA_WEB[c].forEach(d => { if (dom.indexOf(d) < 0) dom.push(d); }));
+  _MON_WEB_NACIONAL.forEach(d => { if (dom.indexOf(d) < 0) dom.push(d); });
+  dom = dom.slice(0, 9);
+  const qOf = `${qBase} ` + dom.map(d => 'site:' + d).join(' OR ');
+  const etqOf = 'Fuentes oficiales' + (ccaaInc.length ? ' de ' + ccaaInc.join(' y ') : '') + (websOficiales && _monDominios(websOficiales).length ? ' + vinculadas al incidente' : '') + ' + estatales';
   const qBulo = `"${t0}"${tc ? ' ' + tc : ''} bulo OR falso OR desmentido OR "no es cierto"`;
   const qVer = `"${t0}"${tc ? ' ' + tc : ''} site:maldita.es OR site:newtral.es OR site:verificat.cat`;
   const web = [
@@ -7309,7 +7387,7 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles
     { label: 'Google · Noticias con palabras de rumorología', query: qVec, tipo: 'Google Noticias', url: gweb(qVec, '&tbm=nws&tbs=qdr:d') },
     { label: 'Google · Noticias, última semana', query: qBase, tipo: 'Google Noticias', url: gweb(qBase, '&tbm=nws&tbs=qdr:w') },
     { label: 'Google News (agregador), último día', query: `${qBase} when:1d`, tipo: 'Google News', url: `https://news.google.com/search?q=${encodeURIComponent(qBase + ' when:1d')}&hl=es&gl=ES&ceid=ES:es` },
-    { label: 'Fuentes oficiales (gob.es, AEMET, DGT, Euskadi, 112)', query: qOf, tipo: 'Google', url: gweb(qOf, '&tbs=qdr:w') },
+    { label: etqOf, query: qOf, tipo: 'Google', url: gweb(qOf, '&tbs=qdr:w') },
     { label: 'Bulos y desmentidos', query: qBulo, tipo: 'Google', url: gweb(qBulo, '&tbs=qdr:w') },
     { label: 'Verificadores (Maldita, Newtral, Verificat)', query: qVer, tipo: 'Google', url: gweb(qVer, '&tbs=qdr:m') }
   ];
@@ -7413,12 +7491,17 @@ function _aplicarVectores(incId, res) {
     vectores:  res.vectores  || [],
     excluir:   [],
     bsHandles: hb || [],
-    desde:     _monDesdeMs(inc.Timestamp)
+    desde:     _monDesdeMs(inc.Timestamp),
+    websOficiales: (APP._bsHandles && APP._bsHandles.incId === incId) ? (APP._bsHandles.webs || []) : [],
+    ccaas:     (APP._bsHandles && APP._bsHandles.incId === incId) ? (APP._bsHandles.ccaas || []) : [],
+    lat:       _monCoord(inc.Latitud),
+    lon:       _monCoord(inc.Longitud)
   });
   // Cuentas oficiales de Bluesky vinculadas al incidente: se cargan una vez y se rehace la tarjeta.
   if (!hb) {
     gas('getFuentesIncidente', incId, r => {
-      APP._bsHandles = { incId, lista: (r.data || []).filter(f => f.Bluesky_Handle).map(f => ({ h: String(f.Bluesky_Handle).replace(/^@/, '').trim(), org: f.Organismo })) };
+      APP._bsHandles = { incId, lista: (r.data || []).filter(f => f.Bluesky_Handle).map(f => ({ h: String(f.Bluesky_Handle).replace(/^@/, '').trim(), org: f.Organismo })),
+        webs: (r.data || []).map(f => f.Web_Oficial).filter(Boolean).map(w => String(w).split(/[\s,;]+/)[0]), ccaas: (r.data || []).map(f => f.CCAA).filter(Boolean) };
       if (APP._monVect?.incId === incId) _aplicarVectores(incId, res);
     }, () => { APP._bsHandles = { incId, lista: [] }; });
   }
