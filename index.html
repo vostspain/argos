@@ -2308,7 +2308,7 @@ function pintarSaihPanel() {
 // Un aviso meteorológico, por ejemplo, vale para una localidad, una provincia o una comunidad: no es un punto.
 // El contorno oficial lo pone el IGN (CartoCiudad); ARGOS lo descarga al guardar y el mapa pinta toda la superficie.
 const AMB = { modo: 'punto', areas: [], orig: '', res: [], capa: null, buscando: false };
-const AMB_ROT = { municipio: 'municipio', provincia: 'provincia', comunidad: 'comunidad autónoma' };
+const AMB_ROT = { municipio: 'municipio', provincia: 'provincia', comunidad: 'comunidad autónoma', costa: 'zona costera (AEMET)' };
 const GRAV_COLOR = { 'Nivel 0': '#16a34a', 'Nivel 1': '#f59e0b', 'Nivel 2': '#ea580c', 'Nivel 3': '#dc2626', Bajo: '#16a34a', Medio: '#3b82f6', Alto: '#f59e0b', Extremo: '#dc2626' };
 
 function ambReset(areas) {
@@ -2321,16 +2321,16 @@ function ambHtml(bloqueado) {
     <label>Alcance del incidente</label>
     <div class="fx g8 fw" style="margin-bottom:6px">
       <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="amb-modo" value="punto" ${AMB.modo === 'punto' ? 'checked' : ''} onchange="ambModo('punto')" ${bloqueado ? 'disabled' : ''}> 📍 Un punto concreto</label>
-      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="amb-modo" value="zona" ${AMB.modo === 'zona' ? 'checked' : ''} onchange="ambModo('zona')" ${bloqueado ? 'disabled' : ''}> 🗺 Una zona: municipio, provincia o comunidad</label>
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="radio" name="amb-modo" value="zona" ${AMB.modo === 'zona' ? 'checked' : ''} onchange="ambModo('zona')" ${bloqueado ? 'disabled' : ''}> 🗺 Una zona: municipio, provincia, comunidad o costa</label>
     </div>
     <div id="amb-zona" style="display:${AMB.modo === 'zona' ? 'block' : 'none'}">
       <div class="fx g8">
-        <input id="amb-q" type="text" placeholder="Nombre: Santander, Cantabria, Bizkaia…" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();ambBuscar()}" ${bloqueado ? 'disabled' : ''}>
+        <input id="amb-q" type="text" placeholder="Santander, Cantabria, Bizkaia, litoral cántabro, costa de Girona…" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();ambBuscar()}" ${bloqueado ? 'disabled' : ''}>
         <button class="btn btn-gh btn-sm" type="button" id="amb-btn" onclick="ambBuscar()" ${bloqueado ? 'disabled' : ''}>🔎 Buscar</button>
       </div>
       <div id="amb-res" style="margin-top:6px"></div>
       <div id="amb-sel" style="margin-top:6px"></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:3px">El mapa marcará toda la superficie de la zona con el color del nivel del incidente. Los límites son los oficiales del Instituto Geográfico Nacional. Puedes añadir hasta 6 zonas. Si no pones coordenadas, el icono se coloca en el centro de la zona.</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:3px">El mapa marcará toda la superficie de la zona con el color del nivel del incidente. Los límites son los oficiales del Instituto Geográfico Nacional; las zonas costeras son las de los avisos de AEMET (mar hasta 20 millas náuticas, obra derivada de BDLJE, CC-BY ign.es © IGN). Puedes añadir hasta 20 zonas; si añades muchas nuevas de golpe, guardar tarda más (cada contorno se descarga una vez). Si no pones coordenadas, el icono se coloca en el centro de la zona.</div>
     </div></div>`;
 }
 function ambModo(m) {
@@ -2362,7 +2362,7 @@ function ambBuscar() {
 }
 function ambAnadir(i) {
   const r = AMB.res[i]; if (!r) return;
-  if (AMB.areas.length >= 6) { toast('Máximo 6 zonas por incidente', 'err'); return; }
+  if (AMB.areas.length >= 20) { toast('Máximo 20 zonas por incidente', 'err'); return; }
   if (!AMB.areas.some(a => a.codigo === r.codigo)) AMB.areas.push({ codigo: r.codigo, tipo: r.tipo, tipo_api: r.tipo_api, nombre: r.nombre, detalle: r.detalle, lat: r.lat, lng: r.lng, guardada: false });
   ambPintarSel(); ambPintarRes();
 }
@@ -2386,7 +2386,7 @@ function ambGuardar(idInc, cb) {
   gas('fijarAreasIncidente', { id_incidente: idInc, areas: AMB.areas, operador: APP.operador }, r => {
     toast(AMB.areas.length ? 'Zona guardada: ' + AMB.areas.map(a => a.nombre).join(', ') + (r.coords_asignadas ? '. El icono se ha colocado en el centro de la zona.' : '') : 'El incidente vuelve a ser un punto', 'ok');
     cb(true);
-  }, () => { cb(false); }, 120000);
+  }, () => { cb(false); }, 300000);
 }
 
 // Áreas de los incidentes abiertos en el mapa del panel
