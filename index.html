@@ -7272,16 +7272,14 @@ function _monGrupos(terms, base, max) {
   if (cur.length) out.push(cur);
   return out;
 }
-// Consulta para Google dentro del límite de 32 palabras (se cuentan términos, OR y operadores)
-function _monDork(prefijo, topos, vecs, respaldo) {
-  let tp = topos.slice(0, 3).map(t => '"' + t + '"');
-  let vt = _monUnicos(vecs.map(v => { const x = String(v).trim().replace(/^#/, ''); const l = _monLimpia(x); return l.length >= 2 ? '"' + l + '"' : ''; }));
-  if (!vt.length && respaldo) vt = ['"' + respaldo + '"'];
-  const arma = () => (prefijo + ' ' + _monOr(tp) + (vt.length ? ' ' + _monOr(vt) : '')).replace(/\s+/g, ' ').trim();
-  const pal = q => q.replace(/[()]/g, ' ').split(/\s+/).filter(Boolean).length;
-  let q = arma();
-  while (pal(q) > 30) { if (vt.length > 1) vt.pop(); else if (tp.length > 1) tp.pop(); else break; q = arma(); }
-  return q;
+// Consulta para Google, deliberadamente sencilla: Google ignora los paréntesis, así que solo se usa UN topónimo y UN grupo OR corto.
+// «sitio "Lugar"» busca todo lo del lugar; «sitio "Lugar" "a" OR "b" OR "c"» añade palabras de rumorología.
+function _monDork(prefijo, topos, vecs, respaldo, conVec) {
+  const t = '"' + topos[0] + '"';
+  let vt = conVec ? _monUnicos(vecs.map(v => _monLimpia(String(v).replace(/^#/, ''))).filter(v => v.length >= 3 && v.split(' ').length <= 2)).slice(0, 3) : [];
+  if (conVec && !vt.length && respaldo) vt = [respaldo];
+  const grupo = vt.map(v => '"' + v + '"').join(' OR ');
+  return (prefijo + ' ' + t + (grupo ? ' ' + grupo : '')).replace(/\s+/g, ' ').trim();
 }
 
 function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles, desde }) {
@@ -7297,7 +7295,27 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles
 
   const gurl = q => `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=es&gl=es`;
   const xurl = q => `https://x.com/search?q=${encodeURIComponent(q)}&f=live`;
-  const dork = (label, prefijo, vecsD) => { const q = _monDork(prefijo, topos, vecsD || vecs, tc); return { label, query: q, tipo: 'Google Dork', url: gurl(q) }; };
+  // ── Web y noticias (Google): sin limitarse a ninguna red social
+  const qBase = `"${t0}"${tc ? ' ' + tc : ''}`;
+  const vecWeb = _monUnicos(vecs.map(v => _monLimpia(String(v).replace(/^#/, ''))).filter(v => v.length >= 3 && v.split(' ').length <= 2)).slice(0, 3);
+  const qVec = `"${t0}" ` + (vecWeb.length ? vecWeb.map(v => '"' + v + '"').join(' OR ') : (tc || ''));
+  const gweb = (q, extra) => `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=es&gl=es${extra || ''}`;
+  const qOf = `${qBase} site:gob.es OR site:aemet.es OR site:dgt.es OR site:euskadi.eus OR site:112.es`;
+  const qBulo = `"${t0}"${tc ? ' ' + tc : ''} bulo OR falso OR desmentido OR "no es cierto"`;
+  const qVer = `"${t0}"${tc ? ' ' + tc : ''} site:maldita.es OR site:newtral.es OR site:verificat.cat`;
+  const web = [
+    { label: 'Google · web, últimas 24 horas', query: qBase, tipo: 'Google', url: gweb(qBase, '&tbs=qdr:d') },
+    { label: 'Google · Noticias, últimas 24 horas', query: qBase, tipo: 'Google Noticias', url: gweb(qBase, '&tbm=nws&tbs=qdr:d') },
+    { label: 'Google · Noticias con palabras de rumorología', query: qVec, tipo: 'Google Noticias', url: gweb(qVec, '&tbm=nws&tbs=qdr:d') },
+    { label: 'Google · Noticias, última semana', query: qBase, tipo: 'Google Noticias', url: gweb(qBase, '&tbm=nws&tbs=qdr:w') },
+    { label: 'Google News (agregador), último día', query: `${qBase} when:1d`, tipo: 'Google News', url: `https://news.google.com/search?q=${encodeURIComponent(qBase + ' when:1d')}&hl=es&gl=ES&ceid=ES:es` },
+    { label: 'Fuentes oficiales (gob.es, AEMET, DGT, Euskadi, 112)', query: qOf, tipo: 'Google', url: gweb(qOf, '&tbs=qdr:w') },
+    { label: 'Bulos y desmentidos', query: qBulo, tipo: 'Google', url: gweb(qBulo, '&tbs=qdr:w') },
+    { label: 'Verificadores (Maldita, Newtral, Verificat)', query: qVer, tipo: 'Google', url: gweb(qVer, '&tbs=qdr:m') }
+  ];
+
+  const dork = (label, prefijo, vecsD) => { const q = _monDork(prefijo, topos, vecsD || vecs, tc, true); return { label, query: q, tipo: 'Google Dork', url: gurl(q) }; };
+  const dorkLugar = (label, prefijo) => { const q = _monDork(prefijo, topos, [], '', false); return { label, query: q, tipo: 'Google Dork', url: gurl(q) }; };
 
   // ── X ──
   const MAXX = 480;
@@ -7323,7 +7341,8 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles
   const g1 = gruposX[0] ? _monOr(gruposX[0]) : '';
   const qSinIdioma = `${gTopos} ${g1} -is:retweet ${excX}`.replace(/\s+/g, ' ').trim();
   x.push({ label: 'Sin filtro de idioma (euskera, catalán, gallego, inglés…)', query: qSinIdioma, tipo: 'nativa', url: xurl(qSinIdioma) });
-  x.push(dork('Google Dork — X indexado', '(site:x.com OR site:twitter.com)'));
+  x.push(dorkLugar('Google — todo lo de X sobre el lugar', 'site:x.com'));
+  x.push(dork('Google — X con rumorología', 'site:x.com'));
 
   // ── Bluesky: sin OR (cada consulta es una combinación). Operadores: "frase", #tag, from:, lang:, since:
   const burl = q => `https://bsky.app/search?q=${encodeURIComponent(q)}`;
@@ -7348,31 +7367,33 @@ function _monGenerarQueries({ ubi, tipo, variantes, vectores, excluir, bsHandles
   const tg = [{ label: 'Lupa de Telegram · lugar + tipo', query: `${t0} ${tc}`.trim(), tipo: 'copiar y pegar', url: '', soloCopiar: true }];
   vecs.slice(0, 3).forEach(v => { const l = _monLimpia(String(v).replace(/^#/, '')); if (l) tg.push({ label: 'Lupa de Telegram · lugar + ' + v, query: (String(v).startsWith('#') ? `#${l.replace(/\s+/g, '')} ` : '') + (String(v).startsWith('#') ? '' : `${t0} ${l}`), tipo: 'copiar y pegar', url: '', soloCopiar: true }); });
   tg.forEach(i => { i.query = i.query.trim(); });
-  const dTg = dork('Google Dork — Canales y grupos de Telegram', 'site:t.me'); dTg.url = ''; dTg.soloCopiar = true; dTg.tipo = 'Google Dork (copiar y pegar en Google)';
+  const dTg = dorkLugar('Google — canales y grupos de Telegram sobre el lugar', 'site:t.me'); dTg.url = ''; dTg.soloCopiar = true; dTg.tipo = 'Google Dork (copiar y pegar en Google)';
   tg.push(dTg);
 
   const tag0 = _monTag(t0), tag1 = _monTag(tc);
   return {
+    web,
     x,
     bluesky: bsky,
     facebook: [
-      dork('Google Dork — Grupos de Facebook', 'site:facebook.com/groups'),
-      dork('Google Dork — Páginas y perfiles de Facebook', 'site:facebook.com -site:facebook.com/groups')
+      dorkLugar('Google — grupos de Facebook sobre el lugar', 'site:facebook.com/groups'),
+      dork('Google — grupos de Facebook con rumorología', 'site:facebook.com/groups'),
+      dorkLugar('Google — páginas y perfiles de Facebook', 'site:facebook.com -site:facebook.com/groups')
     ],
     instagram: [
-      dork('Google Dork — Instagram indexado', 'site:instagram.com'),
+      dorkLugar('Google — Instagram sobre el lugar', 'site:instagram.com'),
       ...(tag0 ? [{ label: 'Hashtag nativo Instagram', query: '#' + tag0 + (tag1 ? ' #' + tag1 : ''), tipo: 'hashtag', url: `https://www.instagram.com/explore/tags/${encodeURIComponent(tag0)}/` }] : [])
     ],
     telegram: tg,
     tiktok: [
-      dork('Google Dork — TikTok vídeos y directos', 'site:tiktok.com (inurl:video OR inurl:live)'),
+      dorkLugar('Google — TikTok sobre el lugar', 'site:tiktok.com'),
       { label: 'Búsqueda nativa TikTok', query: `${t0} ${tc}`.trim(), tipo: 'nativa', url: `https://www.tiktok.com/search?q=${encodeURIComponent(`${t0} ${tc}`.trim())}` }
     ]
   };
 }
 
-const _MON_ICON = { x: '𝕏', bluesky: '🦋', facebook: '🔵', instagram: '📸', telegram: '✈', tiktok: '🎵' };
-const _MON_NAME = { x: 'X / Twitter', bluesky: 'Bluesky', facebook: 'Facebook', instagram: 'Instagram', telegram: 'Telegram', tiktok: 'TikTok' };
+const _MON_ICON = { web: '🌐', x: '𝕏', bluesky: '🦋', facebook: '🔵', instagram: '📸', telegram: '✈', tiktok: '🎵' };
+const _MON_NAME = { web: 'Web y noticias', x: 'X / Twitter', bluesky: 'Bluesky', facebook: 'Facebook', instagram: 'Instagram', telegram: 'Telegram', tiktok: 'TikTok' };
 
 // Dispara la generación de vectores OSINT cuando se crea o actualiza un incidente.
 // Llama a Claude (vía GAS) para obtener topónimos y vectores, luego construye
@@ -7494,14 +7515,15 @@ function _renderVectoresCard({ toponimos, vectores, queries }) {
     <div class="hx-chips">${(vectores || []).map(v => `<span class="hx-chip" style="background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.25);color:var(--red)">${esc(v)}</span>`).join('')}</div>
   </div>`;
 
-  const plats = ['x', 'bluesky', 'facebook', 'instagram', 'telegram', 'tiktok'].filter(p => (queries?.[p] || []).length);
+  const plats = ['web', 'x', 'bluesky', 'facebook', 'instagram', 'telegram', 'tiktok'].filter(p => (queries?.[p] || []).length);
   html += `<div class="hx-lab">Consultas por red social</div>
     <div class="mon-tabs">${plats.map(p => `<button class="mon-tab" id="mon-tab-${p}" onclick="_monTogglePlat('${p}')">${_MON_ICON[p] || '🔍'} ${_MON_NAME[p] || p}<span class="mon-n">${queries[p].length}</span></button>`).join('')}</div>`;
 
   plats.forEach(plat => {
     html += `<div class="mon-plat" id="mon-pane-${plat}" style="display:none"><div class="mon-plat-hd">${_MON_ICON[plat] || '🔍'} ${_MON_NAME[plat] || plat}</div>`;
     if (plat === 'telegram') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Telegram no permite abrir una búsqueda desde fuera: copia cada consulta con «Copiar» y pégala en la <strong>lupa de Telegram</strong> (app o web), en el buscador de <strong>TGStat</strong> (tgstat.com) o, si es una consulta de Google, en <strong>Google</strong>. La lupa busca texto sencillo, sin operadores ni OR: una consulta cada vez.</div>`;
-    if (plat === 'x') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Si la consulta no cabe en una sola, ARGOS la reparte en varias («1 de 2»…): lanza todas. X pide iniciar sesión para ver búsquedas. Para Google: pega la consulta tal cual; para ver solo lo reciente usa «Herramientas → Cualquier momento → Última semana».</div>`;
+    if (plat === 'web') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Búsquedas en <strong>Google y Google Noticias</strong> sin limitarse a una red social. Pulsa «Abrir» y se lanzan ya filtradas por fecha. Si no sale nada, el incidente es muy reciente o el lugar es muy pequeño: prueba la de «última semana». Los resultados de medios son <strong>pistas por verificar</strong>; la fuente de referencia son los organismos oficiales.</div>`;
+    if (plat === 'x') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Si la consulta no cabe en una sola, ARGOS la reparte en varias («1 de 2»…): lanza todas. X pide iniciar sesión para ver búsquedas. <br><strong>Las consultas de «Google»</strong>: se abren con «Abrir» en Google (o pégalas en google.com). Empieza siempre por la de «sobre el lugar», que es la más sencilla; si sale algo, prueba la de «rumorología». Para ver solo lo reciente, en Google usa «Herramientas → Cualquier momento → Última semana». Google indexa poco de X y Telegram, así que que salgan pocos resultados es normal: para X la búsqueda directa es la que vale.</div>`;
     if (plat === 'bluesky') html += `<div class="info-box" style="margin:6px 0 10px;font-size:13px">Para <strong>Deck Blue</strong>: añade una columna de búsqueda y pega la consulta con «Copiar». Deck Blue puede no admitir todos los filtros (<code>since:</code>, <code>lang:</code>); si no los reconoce, usa «Abrir» (bsky.app). Las consultas «Descubrir cuentas» sirven para encontrar instituciones que ya estén en Bluesky; mira la pestaña «Personas» de los resultados.</div>`;
     queries[plat].forEach((item, idx) => {
       const qid = `osintq-${plat}-${idx}`;
