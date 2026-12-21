@@ -2393,39 +2393,56 @@ function depActualizar() {
   DEP.datos = null; depCargar(() => { toast('Dependencias actualizadas', 'ok'); depFiltrar(); }, true);
 }
 
-// ── Puntos SAIH del MITECO (embalses, ríos y pluviómetros) en los mapas ──
-// Son imágenes de un servicio WMS abierto del Ministerio. Muestran dónde están los puntos de control; los valores en tiempo real
-// los publica cada confederación en su SAIH, a cuyo enlace oficial remite el popup al pulsar sobre un punto.
-const SAIH_WMS = 'https://gis.miteco.gob.es/geoserver/agua/';
-const SAIH_ETQ = { embalses: '💧 Embalses (SAIH, MITECO)', rios: '〰 Aforos de ríos (SAIH, MITECO)', lluvia: '🌧 Pluviómetros (SAIH, MITECO)' };
-function saihCapasWms() {
-  const mk = capa => L.tileLayer.wms(SAIH_WMS + capa + '/wms', { layers: capa, format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.9,
-    attribution: 'SAIH © Ministerio para la Transición Ecológica y el Reto Demográfico' });
-  return { embalses: mk('embalses_et'), rios: mk('caudales_et'), lluvia: mk('pluviometros_et') };
+// ── Observación de AEMET en los mapas: lluvia, temperatura y viento de las estaciones automáticas ──
+// ARGOS lee «observacion/convencional/todas» de AEMET OpenData y pinta cada estación según la lluvia acumulada en las horas disponibles (hasta 24 h).
+const OBS_ETQ = '🌧 Observación AEMET (lluvia, temperatura y viento)';
+const OBS_ESCALA = [[0, '#9ca3af', 'sin lluvia'], [0.1, '#93c5fd', 'hasta 5 mm'], [5, '#3b82f6', '5 a 20 mm'], [20, '#f59e0b', '20 a 50 mm'], [50, '#ef4444', '50 a 100 mm'], [100, '#7f1d1d', 'más de 100 mm']];
+function obsColor(mm) { let c = OBS_ESCALA[0][1]; OBS_ESCALA.forEach(e => { if (mm != null && mm >= e[0]) c = e[1]; }); return c; }
+const OBS = { datos: null, ts: 0, cargando: false, pend: [] };
+function obsCargar(cb) {
+  if (OBS.datos && Date.now() - OBS.ts < 600000) return cb(OBS.datos);
+  OBS.pend.push(cb);
+  if (OBS.cargando) return;
+  OBS.cargando = true;
+  const fin = d => { OBS.cargando = false; const p = OBS.pend; OBS.pend = []; p.forEach(f => f(d)); };
+  gas('getObservacionAemet', {}, r => { if (r && r.ok && r.data) { OBS.datos = r; OBS.ts = Date.now(); } fin(OBS.datos); }, () => fin(null), 60000);
 }
-// Al pulsar sobre el mapa con alguna capa SAIH encendida, busca los puntos cercanos y los muestra en un popup
-function saihClic(mapa, capas, e) {
-  const act = Object.keys(capas).filter(k => mapa.hasLayer(capas[k]));
-  if (!act.length) return;
-  const rad = 12 * 360 / (256 * Math.pow(2, mapa.getZoom()));
-  const pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('<div style="font-size:13px">Buscando puntos de control…</div>').openOn(mapa);
-  gas('getPuntoSaih', { lat: e.latlng.lat, lon: e.latlng.lng, rad, capas: act }, r => {
-    const l = r.data || [];
-    const ic = { embalses: '💧', rios: '〰', lluvia: '🌧' };
-    pop.setContent(l.length
-      ? `<div style="min-width:230px;max-height:260px;overflow:auto">${l.map(p => `<div style="padding:5px 0;border-bottom:1px solid #e5e7eb"><div style="font-weight:700;font-size:13.5px;color:#0F3460">${ic[p.capa] || ''} ${esc(p.nombre)}</div>
-          <div style="font-size:12.5px;color:#4b5563">${esc(p.tipo)} · ${esc(p.cuenca)}${p.protCivil ? ' · <b>punto de interés para Protección Civil</b>' : ''}</div>
-          <div style="font-size:12.5px"><a href="${esc(urlSegura(p.enlace))}" target="_blank" rel="noopener noreferrer">Ver valores en el SAIH oficial →</a></div></div>`).join('')}
-        <div style="font-size:11.5px;color:#6b7280;margin-top:4px">ARGOS muestra la ubicación; el valor en tiempo real lo publica cada cuenca.</div></div>`
-      : '<div style="font-size:13px">No hay puntos de control en el lugar pulsado. Acércate más o pulsa justo sobre un punto.</div>');
-  }, () => pop.setContent('<div style="font-size:13px">No se pudo consultar el servicio del MITECO.</div>'));
+function obsFmt(v, u, dec) { return v == null ? '—' : String(Number(v).toFixed(dec == null ? 1 : dec)).replace('.', ',') + (u ? ' ' + u : ''); }
+function obsFecha(f) { const m = String(f || '').match(/(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/); return m ? m[3] + '/' + m[2] + ' ' + m[4] + ':' + m[5] + ' UTC' : ''; }
+function obsPopup(f) {
+  const [id, ubi, , , fint, p1, pa, ta, vmax, vv, hr, dv, alt, nh] = f;
+  const fila = (k, v) => `<tr><td style="padding:1px 10px 1px 0;color:#6b7280">${k}</td><td style="font-weight:600">${v}</td></tr>`;
+  return `<div style="min-width:220px;font-size:13px"><div style="font-weight:700;font-size:14px;color:#0F3460">${esc(ubi)}</div>
+    <div style="font-size:12px;color:#6b7280;margin-bottom:4px">Estación ${esc(id)}${alt != null ? ' · ' + esc(alt) + ' m' : ''} · última lectura ${esc(obsFecha(fint))}</div>
+    <table style="border-collapse:collapse">${fila('Lluvia última hora', obsFmt(p1, 'mm'))}${fila('Lluvia acumulada (' + esc(nh || 0) + ' h con dato)', obsFmt(pa, 'mm'))}${fila('Temperatura', obsFmt(ta, '°C'))}
+    ${fila('Viento medio', obsFmt(vv, 'm/s'))}${fila('Racha máxima', obsFmt(vmax, 'm/s'))}${fila('Humedad', obsFmt(hr, '%', 0))}</table>
+    <div style="font-size:12px;margin-top:5px"><a href="https://www.aemet.es/es/eltiempo/observacion/ultimosdatos?l=${encodeURIComponent(id)}&datos=det&x=h24&f=temperatura" target="_blank" rel="noopener noreferrer">Gráficas de la estación en AEMET →</a></div>
+    <div style="font-size:11px;color:#6b7280;margin-top:3px">Datos de AEMET, sin validar. Fuente: AEMET OpenData.</div></div>`;
 }
-var _saihPanel = null;
-function pintarSaihPanel() {
-  if (typeof L === 'undefined' || !_mapaDash || _saihPanel) return;
-  _saihPanel = saihCapasWms();
-  Object.keys(_saihPanel).forEach(k => _capaPanel(_saihPanel[k], SAIH_ETQ[k]));
-  _mapaDash.on('click', e => saihClic(_mapaDash, _saihPanel, e));
+function crearCapaObsAemet(mapa) {
+  const g = L.layerGroup();
+  const pintar = d => {
+    g.clearLayers();
+    if (!d) return;
+    d.data.forEach(f => {
+      const mm = f[6];
+      L.circleMarker([f[2], f[3]], { radius: mm != null && mm >= 20 ? 8 : 6, color: '#fff', weight: 1, fillColor: obsColor(mm), fillOpacity: 0.92 })
+        .bindTooltip(esc(f[1]) + ' · ' + obsFmt(mm, 'mm') + ' · ' + obsFmt(f[7], '°C'), { direction: 'top' })
+        .bindPopup(() => obsPopup(f), { maxWidth: 300 }).addTo(g);
+    });
+  };
+  const ley = L.control({ position: 'bottomleft' });
+  ley.onAdd = () => { const d = L.DomUtil.create('div'); d.style.cssText = 'background:#fff;padding:5px 8px;border-radius:6px;font-size:11.5px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:260px'; d.innerHTML = '<b>Lluvia acumulada AEMET</b><br>' + obsLeyendaHtml(); return d; };
+  g.on('add', () => { ley.addTo(mapa); obsCargar(d => { if (!d) { toast('No se pudo leer la observación de AEMET.', 'err'); return; } if (mapa.hasLayer(g)) pintar(d); }); });
+  g.on('remove', () => { g.clearLayers(); ley.remove(); });
+  return g;
+}
+function obsLeyendaHtml() { return OBS_ESCALA.map(e => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:8px"><i style="width:10px;height:10px;border-radius:50%;background:${e[1]};display:inline-block"></i>${e[2]}</span>`).join(''); }
+var _obsPanel = null;
+function pintarObsPanel() {
+  if (typeof L === 'undefined' || !_mapaDash || _obsPanel) return;
+  _obsPanel = crearCapaObsAemet(_mapaDash);
+  _capaPanel(_obsPanel, OBS_ETQ);
 }
 
 
@@ -2539,7 +2556,7 @@ function pintarAreasDash() {
 }
 
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarAreasDash(); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarSaihPanel(); pintarDepPanel(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarAreasDash(); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarObsPanel(); pintarDepPanel(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   // Encuadre: el último que dejó el operador en este navegador; si no hay, España.
   let vista = { c: [40.4637, -3.7492], z: 6 };
@@ -2560,7 +2577,7 @@ function inicializarMapaDashboard(datosIniciales) {
   pintarBoyasMapa();
   pintarCentralesMapa();
   pintarReaMapa();
-  pintarSaihPanel();
+  pintarObsPanel();
   pintarDepPanel();
 }
 
@@ -8352,9 +8369,9 @@ function mpIniciarMapa() {
   MP.tmp = L.layerGroup().addTo(MP.map);
   MP.dep = crearCapaDependencias(MP.map);
   MP.ctlCapas.addOverlay(MP.dep, DEP_ETQ);
-  MP.saih = saihCapasWms();
-  Object.keys(MP.saih).forEach(k => MP.ctlCapas.addOverlay(MP.saih[k], SAIH_ETQ[k]));
-  MP.map.on('click', e => { if (MP.borr) mpClickMapa(e.latlng); else saihClic(MP.map, MP.saih, e); });
+  MP.obs = crearCapaObsAemet(MP.map);
+  MP.ctlCapas.addOverlay(MP.obs, OBS_ETQ);
+  MP.map.on('click', e => { if (MP.borr) mpClickMapa(e.latlng); });
   MP.map.on('zoomend moveend', mpEtiquetas);
   MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
 }
