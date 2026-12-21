@@ -181,6 +181,12 @@ label{font-size:13.5px;font-weight:600;color:var(--mid)}
 input,select,textarea{background:var(--bg);border:1.5px solid var(--border);border-radius:var(--r);color:var(--text);font-family:var(--sans);font-size:15px;padding:8px 12px;width:100%;transition:border-color .13s}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--secondary)}
 select option{background:#fff}
+/* Selector de capas de Leaflet: los estilos globales de input/label lo descuadraban (casillas a ancho completo) */
+.leaflet-control-layers{max-width:300px;max-height:min(60vh,420px);overflow-y:auto}
+.leaflet-control-layers input[type=checkbox],.leaflet-control-layers input[type=radio]{width:auto;padding:0;margin:0 6px 0 0;border:0;background:none;vertical-align:middle;flex:none}
+.leaflet-control-layers label{display:block;margin:0;font-size:13.5px;font-weight:500;color:var(--text)}
+.leaflet-control-layers label>span,.leaflet-control-layers label>div{display:flex;align-items:flex-start;gap:0;white-space:normal;line-height:1.35}
+.leaflet-control-layers-selector{position:static!important;margin-top:2px!important}
 textarea{resize:vertical;min-height:80px}
 .range-row{display:flex;align-items:center;gap:10px}
 input[type=range]{flex:1;accent-color:var(--primary)}
@@ -8155,7 +8161,7 @@ function mpPintarArea(areas, gravedad) {
   if (!areas.length) return;
   const d = ambDibujar(MP.map, areas, GRAV_COLOR[gravedad] || '#64748b');
   MP.area = d.capa; MP.areaLimites = d.limites;
-  MP.ctlCapas.addOverlay(MP.area, '🗺 Zona del incidente: ' + areas.map(a => esc(a.nombre)).join(', '));
+  MP.ctlCapas.addOverlay(MP.area, '<span title="' + esc(areas.map(a => a.nombre).join(', ')) + '">🗺 Zona del incidente' + (areas.length > 1 ? ' (' + areas.length + ' zonas)' : ': ' + esc(String(areas[0].nombre).slice(0, 40))) + '</span>');
 }
 
 function mpIniciarMapa() {
