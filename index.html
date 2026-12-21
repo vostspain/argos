@@ -2446,6 +2446,74 @@ function pintarObsPanel() {
 }
 
 
+// ── Calidad del aire (Índice Nacional, MITECO) en los mapas ──
+const ICA_ETQ = '🌫 Calidad del aire (ICA, MITECO)';
+const ICA_CAT = [
+  ['Sin datos', '#55595d', 'No se han recibido datos de la estación en la última hora.'],
+  ['Buena', '#38a2ce', ''], ['Razonablemente buena', '#32a15e', ''], ['Regular', '#f1e549', ''],
+  ['Desfavorable', '#c83441', ''], ['Muy desfavorable', '#6e161d', ''], ['Extremadamente desfavorable', '#a25ba4', '']];
+const ICA_CAUSA = { 'PM10': 'partículas PM10', 'PM2.5': 'partículas PM2,5', 'O3': 'ozono (O₃)', 'NO2': 'dióxido de nitrógeno (NO₂)', 'SO2': 'dióxido de azufre (SO₂)' };
+const ICA_TIPO = { TRAFICO: 'Tráfico', INDUSTRIAL: 'Industrial', FONDO: 'Fondo' };
+const ICA = { datos: null, ts: 0, cargando: false, pend: [], tipos: { TRAFICO: true, INDUSTRIAL: true, FONDO: true } };
+function icaCargar(cb) {
+  if (ICA.datos && Date.now() - ICA.ts < 600000) return cb(ICA.datos);
+  ICA.pend.push(cb);
+  if (ICA.cargando) return;
+  ICA.cargando = true;
+  const fin = d => { ICA.cargando = false; const p = ICA.pend; ICA.pend = []; p.forEach(f => f(d)); };
+  gas('getCalidadAire', {}, r => { if (r && r.ok && r.data) { ICA.datos = r; ICA.ts = Date.now(); } fin(ICA.datos); }, () => fin(null), 60000);
+}
+function icaHora(f) {
+  const t = Date.parse(String(f || '') + 'Z');
+  if (isNaN(t)) return '';
+  return new Date(t).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function icaPopup(f) {
+  const [cod, nombre, tipo, , , fecha, cat, parcial, causa] = f;
+  const c = ICA_CAT[cat] || ICA_CAT[0];
+  const causas = String(causa || '').split(',').map(x => x.trim()).filter(Boolean).map(x => ICA_CAUSA[x] || x).join(', ');
+  return `<div style="min-width:220px;font-size:13px"><div style="font-weight:700;font-size:14px;color:#0F3460">${esc(nombre)}</div>
+    <div style="font-size:12px;color:#6b7280;margin-bottom:5px">Estación ${esc(cod)} · ${esc(ICA_TIPO[tipo] || tipo)} · dato de las ${esc(icaHora(fecha))} (hora peninsular)</div>
+    <div style="display:inline-block;padding:3px 10px;border-radius:12px;background:${c[1]};color:${cat === 3 ? '#222' : '#fff'};font-weight:700">${esc(c[0])}</div>
+    ${cat ? `<div style="margin-top:5px">Contaminante determinante: <b>${esc(causas || '—')}</b></div>` : `<div style="margin-top:5px;font-size:12.5px">${esc(c[2])}</div>`}
+    ${parcial ? '<div style="font-size:12px;color:#92400e;margin-top:3px">Índice calculado con menos contaminantes de los que mide la estación: puede subestimar la situación.</div>' : ''}
+    <div style="font-size:12px;margin-top:6px"><a href="https://ica.miteco.es/" target="_blank" rel="noopener noreferrer">Visor oficial del ICA →</a></div>
+    <div style="font-size:11px;color:#6b7280;margin-top:3px">Datos en tiempo real, sin validar. Fuente: MITECO (CC BY 4.0).</div></div>`;
+}
+function crearCapaCalidadAire(mapa) {
+  const g = L.layerGroup();
+  const pintar = () => {
+    g.clearLayers();
+    if (!ICA.datos) return;
+    ICA.datos.data.forEach(f => {
+      if (!ICA.tipos[f[2]]) return;
+      const c = ICA_CAT[f[6]] || ICA_CAT[0];
+      L.circleMarker([f[3], f[4]], { radius: f[6] >= 4 ? 9 : 7, color: f[7] ? '#111827' : '#fff', weight: f[7] ? 1.5 : 1, dashArray: f[7] ? '2 2' : null, fillColor: c[1], fillOpacity: f[6] ? 0.92 : 0.6 })
+        .bindTooltip(esc(f[1]) + ' · ' + c[0], { direction: 'top' }).bindPopup(() => icaPopup(f), { maxWidth: 300 }).addTo(g);
+    });
+  };
+  const ctl = L.control({ position: 'bottomleft' });
+  ctl.onAdd = () => {
+    const d = L.DomUtil.create('div');
+    d.style.cssText = 'background:#fff;padding:6px 9px;border-radius:6px;font-size:11.5px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:250px;line-height:1.5';
+    d.innerHTML = '<b>Calidad del aire (ICA)</b><br>' + ICA_CAT.slice(1).map(c => `<span style="display:block"><i style="width:10px;height:10px;border-radius:50%;background:${c[1]};display:inline-block;margin-right:5px"></i>${c[0]}</span>`).join('') +
+      '<div style="margin-top:3px;border-top:1px solid #e5e7eb;padding-top:3px">' + Object.keys(ICA_TIPO).map(k => `<label style="margin-right:8px;white-space:nowrap;display:inline-flex;align-items:center;gap:3px"><input type="checkbox" data-t="${k}" ${ICA.tipos[k] ? 'checked' : ''} style="width:auto;margin:0"> ${ICA_TIPO[k]}</label>`).join('') + '</div>';
+    d.querySelectorAll('input[data-t]').forEach(i => i.addEventListener('change', () => { ICA.tipos[i.dataset.t] = i.checked; pintar(); }));
+    L.DomEvent.disableClickPropagation(d);
+    return d;
+  };
+  g.on('add', () => { ctl.addTo(mapa); icaCargar(d => { if (!d) { toast('No se pudo leer el índice de calidad del aire.', 'err'); return; } if (mapa.hasLayer(g)) pintar(); }); });
+  g.on('remove', () => { g.clearLayers(); ctl.remove(); });
+  return g;
+}
+var _icaPanel = null;
+function pintarIcaPanel() {
+  if (typeof L === 'undefined' || !_mapaDash || _icaPanel) return;
+  _icaPanel = crearCapaCalidadAire(_mapaDash);
+  _capaPanel(_icaPanel, ICA_ETQ);
+}
+
+
 // ═══ ÁMBITO TERRITORIAL DEL INCIDENTE (municipio, provincia o comunidad autónoma) ═══════════════
 // Un aviso meteorológico, por ejemplo, vale para una localidad, una provincia o una comunidad: no es un punto.
 // El contorno oficial lo pone el IGN (CartoCiudad); ARGOS lo descarga al guardar y el mapa pinta toda la superficie.
@@ -2556,7 +2624,7 @@ function pintarAreasDash() {
 }
 
 function inicializarMapaDashboard(datosIniciales) {
-  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarAreasDash(); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarObsPanel(); pintarDepPanel(); return; }
+  if (_mapaDash) { if (datosIniciales) renderizarMarcadores(datosIniciales); pintarAreasDash(); pintarBoyasMapa(); pintarCentralesMapa(); pintarReaMapa(); pintarObsPanel(); pintarIcaPanel(); pintarDepPanel(); return; }
   window.addEventListener('resize', () => { if (_mapaDash) _mapaDash.invalidateSize(); });
   // Encuadre: el último que dejó el operador en este navegador; si no hay, España.
   let vista = { c: [40.4637, -3.7492], z: 6 };
@@ -2577,7 +2645,7 @@ function inicializarMapaDashboard(datosIniciales) {
   pintarBoyasMapa();
   pintarCentralesMapa();
   pintarReaMapa();
-  pintarObsPanel();
+  pintarObsPanel(); pintarIcaPanel();
   pintarDepPanel();
 }
 
@@ -8371,6 +8439,8 @@ function mpIniciarMapa() {
   MP.ctlCapas.addOverlay(MP.dep, DEP_ETQ);
   MP.obs = crearCapaObsAemet(MP.map);
   MP.ctlCapas.addOverlay(MP.obs, OBS_ETQ);
+  MP.ica = crearCapaCalidadAire(MP.map);
+  MP.ctlCapas.addOverlay(MP.ica, ICA_ETQ);
   MP.map.on('click', e => { if (MP.borr) mpClickMapa(e.latlng); });
   MP.map.on('zoomend moveend', mpEtiquetas);
   MP.map.on('mousemove', e => { const el = document.getElementById('mp-cursor'); if (el) el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5); });
