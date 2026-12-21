@@ -7720,16 +7720,7 @@ function _renderAnalisis() {
   const liL = items => (items || []).length ? '<ul style="margin:4px 0 8px 18px">' + items.map(x => `<li style="margin:2px 0">${esc(x.t)}${lk(x.l)}</li>`).join('') + '</ul>' : '';
   const perfilX = n => /^@\w{1,15}$/.test(String(n || '').trim()) ? ['https://x.com/' + String(n).trim().slice(1)] : [];
   const tipos = [..._AN_TIPOS, ...new Set(lista.map(a => a.tipo).filter(t => !_AN_TIPOS.includes(t)))];
-  const puedeElim = a => a.operador === APP.operador || ['Administrador', 'Responsable'].includes(APP.rol);
-  APP._anSel = APP._anSel || {};
-  Object.keys(APP._anSel).forEach(k => { if (!lista.some(a => a.id === k && puedeElim(a))) delete APP._anSel[k]; });
-  const nElim = lista.filter(puedeElim).length, nSelA = Object.keys(APP._anSel).length;
-  const barraAn = nElim ? `<div class="fx ai g8 fw" id="an-barra" style="margin-bottom:10px;padding:8px 10px;background:var(--surface2,#f4f6f8);border-radius:8px">
-      <label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="an-todos" onchange="_anSelTodos(this.checked)" ${nSelA && nSelA === nElim ? 'checked' : ''}> Seleccionar todos</label>
-      <span style="font-size:13.5px;color:var(--mid)" id="an-nsel">${nSelA ? nSelA + ' seleccionado(s)' : 'Marca las casillas para eliminar varios análisis de una vez'}</span>
-      <button class="btn btn-r btn-sm" id="an-elim-multi" onclick="_anEliminarSel()" ${nSelA ? '' : 'disabled'}>🗑 Eliminar seleccionados</button>
-    </div>` : '';
-  body.innerHTML = barraAn + tipos.map(tipo => {
+  body.innerHTML = tipos.map(tipo => {
     const grupo = lista.filter(a => a.tipo === tipo);
     if (!grupo.length) return '';
     return `<details open style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:700;font-size:15px">${esc(tipo)} (${grupo.length})</summary>` +
@@ -7744,11 +7735,17 @@ function _renderAnalisis() {
           if ((an.contradicciones_con_situacion || []).length) det += `<div class="hx-lab">Contradicciones con la situación vigente</div>${li(an.contradicciones_con_situacion)}`;
           if (an.indicios_coordinacion) det += `<div class="hx-lab">Indicios de coordinación</div><div style="font-size:14px;margin:2px 0 8px">${esc(an.indicios_coordinacion)}</div>`;
           if ((an.datos_propuestos || []).length) {
-            det += `<div class="hx-lab">Datos propuestos para Inteligencia (J2)</div>` + an.datos_propuestos.map((d, i) => {
+            APP._anPSel = APP._anPSel || {};
+            const pend = an.datos_propuestos.filter(d => (d.estado || 'pendiente') === 'pendiente').length;
+            det += `<div class="hx-lab">Datos propuestos para Inteligencia (J2)</div>` + (pend > 1 ? `<div class="fx ai g8 fw" style="margin:4px 0 6px;padding:6px 10px;background:var(--surface2,#f4f6f8);border-radius:8px">
+                <label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="anp-todos-${esc(a.id)}" onchange="_anPSelTodos('${esc(a.id)}',this.checked)"> Seleccionar todos los pendientes</label>
+                <span style="font-size:13.5px;color:var(--mid)" id="anp-n-${esc(a.id)}">Marca los repetidos o ya conocidos para descartarlos juntos</span>
+                <button class="btn btn-r btn-sm" id="anp-btn-${esc(a.id)}" onclick="_anPDescartarSel('${esc(a.id)}')" disabled>Descartar seleccionados</button>
+              </div>` : '') + an.datos_propuestos.map((d, i) => {
               const est = d.estado || 'pendiente';
               const reg = est === 'registrada', desc = est === 'descartada';
               return `<div style="border:1px solid ${reg ? '#6EE7B7' : 'var(--border)'};${reg ? 'background:#ECFDF5;' : ''}border-radius:6px;padding:8px;margin:6px 0;${desc ? 'opacity:.55' : ''}">
-                <div style="font-size:14px">${esc(d.contenido)}</div>
+                <div style="font-size:14px">${est === 'pendiente' ? `<input type="checkbox" class="anp-chk" data-a="${esc(a.id)}" data-i="${i}" ${APP._anPSel[a.id + '|' + i] ? 'checked' : ''} onchange="_anPSel('${esc(a.id)}',${i},this.checked)" title="Seleccionar para descartar varios a la vez" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;cursor:pointer">` : ''}${esc(d.contenido)}</div>
                 <div style="font-size:12px;color:var(--muted);margin-top:2px">Fuente citada: ${esc(d.fuente || '—')}${d.motivo ? ' · ' + esc(d.motivo) : ''}${lk(d.enlaces)}</div>
                 <div class="fx g8 ai" style="margin-top:6px">${est === 'pendiente'
                   ? `<button class="btn btn-p btn-sm" onclick="_anRegistrar('${a.id}',${i})">Registrar en J2</button><button class="btn btn-gh btn-sm" onclick="_anMarcar('${a.id}',${i},'descartada')">Descartar</button>`
@@ -7772,8 +7769,9 @@ function _renderAnalisis() {
         const badgeEst = hecho
           ? `<span style="background:#D1FAE5;color:#065F46;border:1px solid #6EE7B7;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700">✓ ${esc(a.estado)}</span>`
           : `<span style="background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700">⏳ ${esc(a.estado)}</span>`;
-        return `<details style="margin:8px 0 0 10px;border-left:4px solid ${hecho ? '#10B981' : '#F59E0B'};padding-left:10px;${hecho ? 'background:rgba(16,185,129,.05);' : ''}">
-          <summary style="cursor:pointer;font-size:14px">${puedeElim(a) ? `<input type="checkbox" class="an-chk" data-id="${esc(a.id)}" ${APP._anSel[a.id] ? 'checked' : ''} onclick="event.stopPropagation()" onchange="_anSel('${esc(a.id)}',this.checked)" title="Seleccionar para eliminar varios a la vez" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;cursor:pointer"> ` : ''}${hecho ? '✅ ' : ''}${esc(a.titulo)} · ${esc(a.timestamp)} · ${esc(a.operador || '—')} · ${badgeEst}${nProp ? ` <span style="font-size:12px;color:var(--muted)">· ${nReg}/${nProp} datos en J2</span>` : ''}</summary>
+        APP._anAbiertos = APP._anAbiertos || {};
+        return `<details${APP._anAbiertos[a.id] ? ' open' : ''} ontoggle="APP._anAbiertos['${esc(a.id)}']=this.open" style="margin:8px 0 0 10px;border-left:4px solid ${hecho ? '#10B981' : '#F59E0B'};padding-left:10px;${hecho ? 'background:rgba(16,185,129,.05);' : ''}">
+          <summary style="cursor:pointer;font-size:14px">${hecho ? '✅ ' : ''}${esc(a.titulo)} · ${esc(a.timestamp)} · ${esc(a.operador || '—')} · ${badgeEst}${nProp ? ` <span style="font-size:12px;color:var(--muted)">· ${nReg}/${nProp} datos en J2</span>` : ''}</summary>
           <div style="margin-top:8px">${det}
             <div class="fx g8 fw" style="margin-top:8px">
               <button class="btn btn-gh btn-sm" onclick="_anVerOriginal('${a.id}')">📄 Ver original</button>
@@ -7784,35 +7782,35 @@ function _renderAnalisis() {
   }).join('');
 }
 
-// ── Selección múltiple de análisis (sin repintar la lista, para no cerrar los que se están leyendo) ──
-function _anActualizarBarra() {
-  const sel = APP._anSel || {}, n = Object.keys(sel).length;
-  const t = document.getElementById('an-nsel'); if (t) t.textContent = n ? n + ' seleccionado(s)' : 'Marca las casillas para eliminar varios análisis de una vez';
-  const b = document.getElementById('an-elim-multi'); if (b) b.disabled = !n;
-  const todos = document.getElementById('an-todos'), tot = document.querySelectorAll('.an-chk').length;
-  if (todos) todos.checked = !!n && n === tot;
+// ── Descarte múltiple de datos propuestos (sin repintar, para no cerrar lo que se está leyendo) ──
+function _anPActualizar(idA) {
+  const sel = APP._anPSel || {};
+  const marcadas = [...document.querySelectorAll('.anp-chk')].filter(c => c.dataset.a === idA);
+  const n = marcadas.filter(c => sel[idA + '|' + c.dataset.i]).length;
+  const t = document.getElementById('anp-n-' + idA); if (t) t.textContent = n ? n + ' seleccionado(s)' : 'Marca los repetidos o ya conocidos para descartarlos juntos';
+  const b = document.getElementById('anp-btn-' + idA); if (b) b.disabled = !n;
+  const todos = document.getElementById('anp-todos-' + idA); if (todos) todos.checked = !!n && n === marcadas.length;
 }
-function _anSel(id, on) { APP._anSel = APP._anSel || {}; if (on) APP._anSel[id] = true; else delete APP._anSel[id]; _anActualizarBarra(); }
-function _anSelTodos(on) {
-  APP._anSel = {};
-  document.querySelectorAll('.an-chk').forEach(c => { c.checked = on; if (on) APP._anSel[c.dataset.id] = true; });
-  _anActualizarBarra();
+function _anPSel(idA, i, on) { APP._anPSel = APP._anPSel || {}; if (on) APP._anPSel[idA + '|' + i] = true; else delete APP._anPSel[idA + '|' + i]; _anPActualizar(idA); }
+function _anPSelTodos(idA, on) {
+  APP._anPSel = APP._anPSel || {};
+  document.querySelectorAll('.anp-chk').forEach(c => { if (c.dataset.a !== idA) return; c.checked = on; if (on) APP._anPSel[idA + '|' + c.dataset.i] = true; else delete APP._anPSel[idA + '|' + c.dataset.i]; });
+  _anPActualizar(idA);
 }
-function _anEliminarSel() {
-  const ids = Object.keys(APP._anSel || {}); if (!ids.length) return;
-  const lista = (APP._anList || []).filter(a => ids.includes(a.id));
-  const enJ2 = lista.reduce((n, a) => n + (a.analisis?.datos_propuestos || []).filter(d => d.estado === 'registrada').length, 0);
-  abrirModal('Eliminar ' + lista.length + ' análisis externos', `
-    <p>Vas a eliminar estos análisis:</p>
-    <ul style="margin:6px 0 10px 18px;font-size:14px">${lista.map(a => `<li>«${esc(a.titulo)}» · ${esc(a.tipo)} · ${esc(a.timestamp)}</li>`).join('')}</ul>
-    <div class="warn-box" style="margin:10px 0"><strong>No se puede deshacer.</strong> Se borran los documentos originales y sus análisis. Si quieres conservar una copia, pulsa antes «📄 Ver original» en cada uno.</div>
-    ${enJ2 ? `<p style="font-size:14px">Los ${enJ2} dato(s) ya enviados a J2 desde ellos <strong>se conservan</strong>: son registros independientes.</p>` : ''}
-    <p style="font-size:13px;color:var(--muted)">Queda constancia en el canal de Slack del incidente: quién los elimina y cuándo.</p>`,
-    'Eliminar definitivamente', 'btn-r', () => {
-    gas('eliminarAnalisisExternos', { ids, operador: APP.operador, email: APP.email }, r => {
-      cerrarModales(); APP._anSel = {};
-      const n = r.eliminados || 0, om = r.omitidos || 0;
-      toast(n + ' análisis eliminado(s)' + (om ? ' · ' + om + ' no se pudo(ieron) eliminar (sin permiso o ya borrados)' : ''), om ? 'info' : 'ok');
+function _anPDescartarSel(idA) {
+  const a = (APP._anList || []).find(x => x.id === idA); if (!a) return;
+  const idx = Object.keys(APP._anPSel || {}).filter(k => k.indexOf(idA + '|') === 0).map(k => +k.split('|')[1]).sort((x, y) => x - y);
+  if (!idx.length) return;
+  const props = a.analisis?.datos_propuestos || [];
+  abrirModal('Descartar ' + idx.length + ' dato(s) propuesto(s)', `
+    <p>Se marcarán como <strong>descartados</strong> estos datos de «${esc(a.titulo)}»:</p>
+    <ul style="margin:6px 0 10px 18px;font-size:14px">${idx.map(i => `<li style="margin:3px 0">${esc(String((props[i] || {}).contenido || '').slice(0, 220))}</li>`).join('')}</ul>
+    <p style="font-size:13px;color:var(--muted)">No se borra nada del informe. Queda anotado quién los descarta y cuándo, y con «↺ Deshacer marca» se pueden recuperar.</p>`,
+    'Descartar ' + idx.length, 'btn-r', () => {
+    gas('descartarPropuestasAnalisis', { id_analisis: idA, indices: idx, operador: APP.operador }, r => {
+      cerrarModales();
+      idx.forEach(i => delete APP._anPSel[idA + '|' + i]);
+      toast((r.descartadas || 0) + ' dato(s) descartado(s)' + (r.omitidas ? ' · ' + r.omitidas + ' ya estaban gestionados' : ''), r.omitidas ? 'info' : 'ok');
       cargarAnalisisExternos();
     });
   });
