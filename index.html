@@ -614,12 +614,12 @@ body.gas-lento #gas-pill{display:flex}
     <div class="login-brand">ARGOS</div>
     <div class="login-sub">VOST Spain · Acceso restringido</div>
     <div class="login-card">
-      <label class="login-label" for="login-email">Tu dirección de correo electrónico</label>
+      <label class="login-label" for="login-email">Dirección de correo electrónico</label><!-- M02 -->
       <input class="login-input" id="login-email" type="email" placeholder="nombre@ejemplo.com"
         onkeydown="if(event.key==='Enter') solicitarCodigo()">
       <div class="login-err" id="login-err1"></div>
       <button class="login-btn" id="btn-solicitar" onclick="solicitarCodigo()">Solicitar código de acceso</button>
-      <div class="login-ok" id="login-ok1" style="display:none">Comprueba tu bandeja de entrada.</div>
+      <div class="login-ok" id="login-ok1" style="display:none">Compruebe su bandeja de entrada.</div><!-- M02 -->
     </div>
   </div>
 
@@ -630,7 +630,7 @@ body.gas-lento #gas-pill{display:flex}
       <circle cx="14" cy="14" r="4.5" fill="#10B981"/>
       <circle cx="14" cy="14" r="1.8" fill="#0D1B2A"/>
     </svg>
-    <div class="login-brand" style="font-size:26px">Introduce el código</div>
+    <div class="login-brand" style="font-size:26px">Introduzca el código</div><!-- M02 -->
     <div class="login-sub" id="login-desc-email">Enviado a —</div>
     <div class="login-card">
       <label class="login-label">Código de verificación (6 dígitos)</label>
@@ -645,7 +645,7 @@ body.gas-lento #gas-pill{display:flex}
       <div class="login-err" id="login-err2"></div>
       <button class="login-btn" id="btn-verificar" onclick="verificarCodigo()" disabled>Acceder a ARGOS</button>
       <div class="login-timer" id="login-timer">Código válido 10:00</div>
-      <button class="login-back" onclick="volverPaso1()">← Usar otro email</button>
+      <button class="login-back" onclick="volverPaso1()">← Usar otro correo</button><!-- M02 -->
     </div>
   </div>
 
@@ -1829,7 +1829,7 @@ function ocultarLoginScreen() {
 function solicitarCodigo() {
   const email = document.getElementById('login-email').value.trim().toLowerCase();
   if (!email || !email.includes('@')) {
-    mostrarErrLogin(1, 'Introduce un email válido.');
+    mostrarErrLogin(1, 'Introduzca un correo válido.');   // M02
     return;
   }
   const btn = document.getElementById('btn-solicitar');
@@ -1841,7 +1841,8 @@ function solicitarCodigo() {
     loginEmail = email;
     btn.disabled = false;
     btn.textContent = 'Solicitar código de acceso';
-    document.getElementById('login-desc-email').textContent = `Enviado a ${email}`;
+    // M02 — El mensaje no revela si el correo tiene acceso
+    document.getElementById('login-desc-email').textContent = `Si ${email} está autorizado, recibirá el código en unos instantes.`;
     document.getElementById('login-paso1').style.display = 'none';
     document.getElementById('login-paso2').style.display = 'block';
     // Limpiar cajas OTP
@@ -1854,13 +1855,13 @@ function solicitarCodigo() {
   }, res => {
     btn.disabled = false;
     btn.textContent = 'Solicitar código de acceso';
-    mostrarErrLogin(1, res?.error || 'Error al enviar el código.');
+    mostrarErrLogin(1, res?.error || 'No se ha podido enviar la solicitud.');   // M02
   });
 }
 
 function verificarCodigo() {
   const codigo = [0,1,2,3,4,5].map(i => document.getElementById(`otp${i}`)?.value || '').join('');
-  if (codigo.length < 6) { mostrarErrLogin(2, 'Introduce los 6 dígitos del código.'); return; }
+  if (codigo.length < 6) { mostrarErrLogin(2, 'Introduzca los 6 dígitos del código.'); return; }   // M02
 
   const btn = document.getElementById('btn-verificar');
   btn.disabled = true;
@@ -1869,28 +1870,31 @@ function verificarCodigo() {
 
   gas('verificarCodigo', { email: loginEmail, codigo }, res => {
     clearInterval(otpTimer);
+    // M01 — Si la sesión había caducado a mitad del trabajo, se vuelve a donde se estaba sin recargar la página
+    const reacceso      = SES.pausa;
+    const cambioUsuario = reacceso && APP.email && APP.email !== res.email;
     // Guardar sesión
     APP.operador = res.nombre;
     APP.email    = res.email;
     APP.rol      = res.rol;
-    sessionStorage.setItem('argos_sesion', JSON.stringify({ nombre: res.nombre, email: res.email, rol: res.rol }));
-    // Actualizar UI
-    document.getElementById('tb-nombre').textContent = res.nombre;
-    if (res.rol === 'Administrador') {
-      document.getElementById('sb-admin-sec').style.display = 'block';
-    }
-    ocultarLoginScreen();
-    completarInit();
+    sessionStorage.setItem('argos_sesion', JSON.stringify({ nombre: res.nombre, email: res.email, rol: res.rol, token: res.token }));   // M01 — token de sesión
     btn.disabled = false;
     btn.textContent = 'Acceder a ARGOS';
+    if (cambioUsuario) { SES.cola = []; location.reload(); return; }   // M01 — ha entrado otra persona: se empieza de cero
+    // Actualizar UI
+    document.getElementById('tb-nombre').textContent = res.nombre;
+    document.getElementById('sb-admin-sec').style.display = res.rol === 'Administrador' ? 'block' : 'none';   // M01
+    ocultarLoginScreen();
+    if (reacceso) reintentarPendientes();   // M01 — se repite lo que quedó sin enviar
+    else completarInit();
   }, res => {
     btn.disabled = false;
     btn.textContent = 'Acceder a ARGOS';
-    mostrarErrLogin(2, res?.error || 'Código incorrecto.');
-    // Si el código ha caducado, volver al paso 1
-    if ((res?.error || '').includes('caducado') || (res?.error || '').includes('Solicita')) {
-      setTimeout(() => volverPaso1(), 2000);
-    }
+    mostrarErrLogin(2, res?.error || 'Código incorrecto o caducado.');   // M02 — mensaje único
+    // M02 — Se vacían las casillas para volver a intentarlo; para pedir otro código, «Usar otro correo»
+    for (let i = 0; i < 6; i++) { const el = document.getElementById(`otp${i}`); if (el) el.value = ''; }
+    document.getElementById('btn-verificar').disabled = true;
+    document.getElementById('otp0')?.focus();
   });
 }
 
@@ -1925,7 +1929,7 @@ function iniciarTimerOtp() {
     actualizarTimerDisplay();
     if (otpSecondsLeft <= 0) {
       clearInterval(otpTimer);
-      mostrarErrLogin(2, 'El código ha caducado. Solicita uno nuevo.');
+      mostrarErrLogin(2, 'El código ha caducado. Solicite uno nuevo.');   // M02
       document.getElementById('btn-verificar').disabled = true;
       setTimeout(() => volverPaso1(), 2500);
     }
@@ -1961,9 +1965,44 @@ function otpKey(event, idx) {
 }
 
 function cerrarSesion() {
-  sessionStorage.removeItem('argos_sesion');
-  APP.operador = ''; APP.email = ''; APP.rol = '';
-  location.reload();
+  // M01 — El servidor invalida el token antes de limpiar el navegador
+  const fin = () => {
+    sessionStorage.removeItem('argos_sesion');
+    APP.operador = ''; APP.email = ''; APP.rol = '';
+    location.reload();
+  };
+  _gas('cerrarSesion', undefined, fin, fin, 8000);
+}
+
+// ═══ M01 — SESIÓN EN EL SERVIDOR ═════════════════════════════
+// El token que emite el servidor al verificar el código se guarda en sessionStorage y viaja en el cuerpo de
+// cada llamada (nunca en la URL). Si el servidor responde que la sesión ha caducado, se muestra la pantalla
+// de acceso encima de la aplicación, sin recargar: lo que se estaba escribiendo sigue en su sitio y las
+// llamadas rechazadas se repiten al volver a entrar.
+const SES = { pausa: false, cola: [] };
+const SES_PUBLICAS = ['solicitarCodigo', 'verificarCodigo'];
+function _tokenSesion() {
+  try { return (JSON.parse(sessionStorage.getItem('argos_sesion') || '{}').token) || ''; } catch (_) { return ''; }
+}
+function sesionCaducada(llamada) {
+  if (llamada) {
+    const clave = llamada.fn + '|' + JSON.stringify(llamada.arg === undefined ? null : llamada.arg);
+    if (SES.cola.some(c => c.clave === clave)) {
+      // Llamada repetida (por ejemplo, el refresco automático del panel): no se acumula
+      if (llamada.err) llamada.err({ ok: false, error: '', silencioso: true });
+    } else { llamada.clave = clave; SES.cola.push(llamada); }
+  }
+  if (SES.pausa) return;
+  SES.pausa = true;
+  volverPaso1();
+  const em = document.getElementById('login-email'); if (em && APP.email) em.value = APP.email;
+  mostrarErrLogin(1, 'La sesión ha caducado. Identifíquese de nuevo: lo que estaba escribiendo se conserva.');
+  mostrarLoginScreen();
+}
+function reintentarPendientes() {
+  const cola = SES.cola.splice(0);
+  SES.pausa = false;
+  cola.forEach(c => _gas(c.fn, c.arg, c.ok, c.err, c.ms, true));
 }
 
 // ═══ IA PENSANDO — INDICADOR GLOBAL ═════════════════════════
@@ -2887,7 +2926,9 @@ const GAS_TIMEOUTS = {
 };
 const GAS_FN_IA = Object.keys(GAS_TIMEOUTS);
 
-function _gas(fn, arg, ok, err, timeoutMs) {
+function _gas(fn, arg, ok, err, timeoutMs, reintento) {
+  // M01 — Mientras se espera a que la persona vuelva a identificarse no sale ninguna llamada: quedan en cola
+  if (SES.pausa && SES_PUBLICAS.indexOf(fn) === -1) { sesionCaducada({ fn, arg, ok, err, ms: timeoutMs }); return; }
   const ms   = timeoutMs || GAS_TIMEOUTS[fn] || 40000;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
@@ -2900,7 +2941,7 @@ function _gas(fn, arg, ok, err, timeoutMs) {
   fetch(GAS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ fn, arg }),
+    body: JSON.stringify({ fn, arg, token: SES_PUBLICAS.indexOf(fn) === -1 ? _tokenSesion() : undefined }),   // M01 — token en el cuerpo, nunca en la URL
     signal: ctrl.signal
   })
   .then(r => r.text())
@@ -2912,6 +2953,11 @@ function _gas(fn, arg, ok, err, timeoutMs) {
       return fallo('El servidor no devolvió una respuesta válida (probable límite de tiempo en Google). Vuelve a intentarlo.');
     }
     clearTimeout(timer);
+    // M01 — Sesión caducada o no válida: pantalla de acceso superpuesta y la llamada queda pendiente
+    if (res && res.ok === false && (res.codigo === 'SESION_CADUCADA' || res.codigo === 'SESION_NO_VALIDA') && SES_PUBLICAS.indexOf(fn) === -1) {
+      if (fn === 'getSesion' || fn === 'cerrarSesion') { if (err) err(res); return; }
+      if (!reintento) { sesionCaducada({ fn, arg, ok, err, ms: timeoutMs }); return; }
+    }
     if (res && res.ok === false) {
       if (GAS_FN_IA.indexOf(fn) !== -1 && typeof aiDone === 'function') aiDone();
       toast('Error: ' + (res.error || 'desconocido'), 'err');
@@ -4055,7 +4101,7 @@ function renderHistorial(acts) {
       const th = a['Foto'+i+'_Thumb'];
       const id = a['Foto'+i+'_ID'];
       return th && th.trim()
-        ? `<a href="https://drive.google.com/file/d/${id}/view" target="_blank" style="display:block;border-radius:6px;overflow:hidden;flex:1;max-width:120px"><img src="${th}" style="width:100%;height:80px;object-fit:cover" alt="foto ${i}"></a>`
+        ? `<a href="#" onclick="abrirArchivo('${_idArchivo(id)}');return false" title="Abrir la foto" style="display:block;border-radius:6px;overflow:hidden;flex:1;max-width:120px"><img src="${th}" style="width:100%;height:80px;object-fit:cover" alt="foto ${i}"></a>` /* M02 — el archivo es privado: se pide al servidor con sesión */
         : '';
     }).filter(Boolean).join('');
     // Canal badges para la cabecera colapsada
@@ -6285,7 +6331,52 @@ function mediosDeAct(a) {
   try { const v = JSON.parse((a && a.Medios_JSON) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
 }
 function mediosEnlaces(a) {
-  return mediosDeAct(a).map(m => `<a href="https://drive.google.com/file/d/${esc(m.id)}/view" target="_blank" rel="noopener" class="tar-chip" style="text-decoration:none;color:inherit;margin-right:6px">${m.tipo === 'audio' ? '🎧' : '🎬'} ${esc(m.nombre || m.tipo)}</a>`).join('');
+  // M02 — el archivo es privado: se pide al servidor con sesión
+  return mediosDeAct(a).map(m => `<a href="#" onclick="abrirArchivo('${_idArchivo(m.id)}');return false" class="tar-chip" style="text-decoration:none;color:inherit;margin-right:6px">${m.tipo === 'audio' ? '🎧' : '🎬'} ${esc(m.nombre || m.tipo)}</a>`).join('');
+}
+
+// ═══ M02 — ARCHIVOS PRIVADOS SERVIDOS CON SESIÓN ═════════════
+// Las fotos, los vídeos y los audios ya no tienen enlace público en Drive. Se descargan con la sesión
+// (los grandes, por tramos) y se muestran dentro de ARGOS.
+const ARCH = { hechos: {} };
+function _idArchivo(id) { return String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, ''); }
+function _b64ABytes(b64) {
+  const bin = atob(b64 || ''); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function _archivoMostrar(a) {
+  const mime = String(a.mime || '');
+  const vista = mime.indexOf('image/') === 0 ? `<img src="${a.url}" alt="" style="max-width:100%;max-height:65vh;display:block;margin:0 auto;border-radius:6px">`
+    : mime.indexOf('video/') === 0 ? `<video src="${a.url}" controls style="max-width:100%;max-height:65vh;display:block;margin:0 auto"></video>`
+    : mime.indexOf('audio/') === 0 ? `<audio src="${a.url}" controls style="width:100%"></audio>`
+    : '<p>Archivo preparado.</p>';
+  const c = document.getElementById('arch-cuerpo');
+  if (c) c.innerHTML = vista + `<div style="margin-top:12px;font-size:13px;color:var(--muted)">${esc(a.nombre || '')} · <a href="${a.url}" download="${esc(a.nombre || 'archivo').replace(/"/g, '')}">⬇ Descargar</a></div>`;
+}
+async function abrirArchivo(id) {
+  id = _idArchivo(id);
+  if (!id) { toast('Archivo no disponible.', 'err'); return; }
+  abrirModal('Archivo adjunto', '<div id="arch-cuerpo" style="min-height:60px">Abriendo el archivo…</div>', 'Cerrar', 'btn-gh', () => cerrarModales());
+  if (ARCH.hechos[id]) { _archivoMostrar(ARCH.hechos[id]); return; }
+  const pinta = t => { const c = document.getElementById('arch-cuerpo'); if (c) c.textContent = t; };
+  try {
+    const r = await medioLlamar('getArchivo', { id: id });
+    const partes = [];
+    if (!r.porPartes) partes.push(_b64ABytes(r.base64));
+    else {
+      let pos = 0;
+      while (pos < r.total) {
+        pinta('Descargando… ' + Math.round(pos * 100 / r.total) + ' %');
+        const p = await medioLlamar('getArchivoParte', { id: id, inicio: pos });
+        partes.push(_b64ABytes(p.b64));
+        if (p.completo || !(p.siguiente > pos)) break;
+        pos = p.siguiente;
+      }
+    }
+    ARCH.hechos[id] = { url: URL.createObjectURL(new Blob(partes, { type: r.mime || 'application/octet-stream' })), nombre: r.nombre, mime: r.mime };
+    _archivoMostrar(ARCH.hechos[id]);
+  } catch (e) { pinta('No se ha podido abrir el archivo.' + (e && e.message ? ' ' + e.message : '')); }
 }
 
 async function subirFotosSiHay(idActualizacion) {
@@ -6503,17 +6594,20 @@ function init() {
 
   // Comprobar sesión activa
   setTimeout(() => {
-    const sesionGuardada = sessionStorage.getItem('argos_sesion');
-    if (sesionGuardada) {
-      try {
-        const s = JSON.parse(sesionGuardada);
-        if (s.nombre && s.email) {
-          APP.operador = s.nombre; APP.email = s.email; APP.rol = s.rol || 'Operador';
-          document.getElementById('tb-nombre').textContent = s.nombre;
-          if (s.rol === 'Administrador') document.getElementById('sb-admin-sec').style.display = 'block';
-          completarInit(); return;
-        }
-      } catch(_) {}
+    // M01 — Ya no se confía en lo guardado en el navegador: nombre y rol los devuelve el servidor a partir del token
+    const tk = _tokenSesion();
+    if (tk) {
+      _gas('getSesion', undefined, s => {
+        APP.operador = s.nombre; APP.email = s.email; APP.rol = s.rol || 'Operador';
+        sessionStorage.setItem('argos_sesion', JSON.stringify({ nombre: s.nombre, email: s.email, rol: APP.rol, token: tk }));
+        document.getElementById('tb-nombre').textContent = s.nombre;
+        if (APP.rol === 'Administrador') document.getElementById('sb-admin-sec').style.display = 'block';
+        completarInit();
+      }, e => {
+        if (e && e.codigo) sessionStorage.removeItem('argos_sesion');
+        mostrarLoginScreen();
+      });
+      return;
     }
     mostrarLoginScreen();
   }, 950);
@@ -6914,7 +7008,7 @@ function abrirVerificacion(idDato, estadoActual, donde, quien, resultado) {
       <div class="fg full"><label>¿Dónde se preguntó? (organismo / institución)</label>
         <input id="vf-donde" type="text" value="${esc(donde)}" placeholder="Ej: 112 País Vasco, AEMET, Guardia Civil..."></div>
       <div class="fg full"><label>¿Quién preguntó?</label>
-        <input id="vf-quien" type="text" value="${esc(quien)}" placeholder="Nombre del operador que realizó la verificación"></div>
+        <input id="vf-quien" type="text" value="${esc(APP.operador || '')}" readonly title="Lo anota ARGOS con el nombre de quien tiene la sesión abierta" style="opacity:.75;cursor:not-allowed"></div><!-- M01 — lo pone el servidor desde la sesión -->
       <div class="fg full"><label>Resultado</label>
         <select id="vf-resultado">
           ${['Pendiente','Correcto','Falso'].map(r =>
