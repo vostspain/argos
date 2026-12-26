@@ -4833,7 +4833,7 @@ function msgCargarEnBorrador() {
     APP._desm.plant = { x: x.Texto, w: w.Texto };
     // Una sola lista con los datos que faltan, sin repetirlos aunque estén en varios canales
     const vistos = {}, campos = [];
-    (x.Texto + '\n' + w.Texto).replace(/\[([^\]\n]*)\]/g, (m, inner) => { const k = inner.trim().toLowerCase(); if (!vistos[k]) { vistos[k] = 1; campos.push({ k, et: inner.trim() }); } return m; });
+    (x.Texto + '\n' + w.Texto).replace(/\[([^\]\n]*)\]/g, (m, inner) => { const k = _claveHueco(inner); if (!vistos[k]) { vistos[k] = 1; campos.push({ k, et: inner.trim() }); } return m; });
     const box = document.getElementById('desm-datos');
     if (box) box.innerHTML = campos.length ? `<div style="font-weight:600;margin:8px 0 4px">Datos que faltan <span style="font-weight:400;color:var(--muted)">(se ponen solos en los seis canales)</span></div>` +
       campos.map(c => `<div class="fx g8 ai" style="margin-bottom:4px"><label style="min-width:170px;font-size:13px">${esc(c.et)}</label><input type="text" data-k="${esc(c.k)}" oninput="desmAplicarDatos()" style="flex:1"></div>`).join('') : '';
@@ -4842,12 +4842,15 @@ function msgCargarEnBorrador() {
   });
 }
 
+// «la medida» y «Medida» son el mismo dato: se unen quitando el artículo inicial y las mayúsculas
+function _claveHueco(t) { return String(t).trim().toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, ''); }
+
 function desmAplicarDatos() {
   const ds = APP._desm; if (!ds || !ds.plant) return;
   const vals = {};
   document.querySelectorAll('#desm-datos input').forEach(i => { vals[i.dataset.k] = i.value.trim(); });
   // Un hueco dentro de un hashtag se escribe sin espacios ni signos
-  const fill = t => t.replace(/(#?)\[([^\]\n]*)\]/g, (m, h, inner) => { const val = vals[inner.trim().toLowerCase()]; if (!val) return m; return h ? '#' + val.replace(/[^\p{L}\p{N}]/gu, '') : val; });
+  const fill = t => t.replace(/(#?)\[([^\]\n]*)\]/g, (m, h, inner) => { let val = vals[_claveHueco(inner)]; if (!val) return m; if (h) return '#' + val.replace(/[^\p{L}\p{N}]/gu, ''); if (/^\p{Lu}/u.test(inner.trim())) val = val.charAt(0).toUpperCase() + val.slice(1); return val; });
   const tx = fill(ds.plant.x), tw = fill(ds.plant.w), D = ds.drafts;
   const set = (k, t) => { D[k] = Object.assign({}, D[k], { contenido: t }); };
   ['x', 'bluesky', 'threads'].forEach(k => set(k, tx));
