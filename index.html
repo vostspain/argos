@@ -4808,7 +4808,13 @@ function msgBloqueDesmentido(propuesto) {
     <div style="font-size:12px;color:var(--muted);margin-top:4px">${propuesto ? 'ARGOS propone ' + esc(propuesto) + ' según el caso de daño. ' : ''}Rellena los huecos entre corchetes: no se puede enviar a autorización con ninguno sin rellenar. Si solo cambias los huecos, el J3 solo comprueba los datos.</div>
   </div>`;
 }
-function desmEditar(v) { if (APP._desm) { const c = APP._desm.canal || 'x'; APP._desm.drafts[c] = Object.assign({}, APP._desm.drafts[c], { contenido: v }); } }
+function desmEditar(v) {
+  if (!APP._desm) return;
+  const c = APP._desm.canal || 'x';
+  // Con un mensaje del catálogo cargado, X, Bluesky y Threads llevan el mismo texto, y WhatsApp, Telegram y Facebook también
+  const grupo = !APP._desm.catalogo ? [c] : (['x', 'bluesky', 'threads'].indexOf(c) !== -1 ? ['x', 'bluesky', 'threads'] : ['whatsapp', 'telegram', 'facebook']);
+  grupo.forEach(k => { APP._desm.drafts[k] = Object.assign({}, APP._desm.drafts[k], { contenido: v }); });
+}
 function msgCargarEnBorrador() {
   const cod = (document.getElementById('desm-msg') || {}).value;
   if (!cod) { toast('Elige un mensaje del catálogo', 'err'); return; }
@@ -4821,6 +4827,7 @@ function msgCargarEnBorrador() {
     d.whatsapp = Object.assign({}, d.whatsapp, { contenido: w.Texto });
     d.telegram = Object.assign({}, d.telegram, { contenido: w.Texto });
     d.facebook = Object.assign({}, d.facebook, { contenido: w.Texto });
+    APP._desm.catalogo = true;
     document.getElementById('desm-txt').value = d[APP._desm.canal || 'x'].contenido;
     toast('Texto cargado. Rellena los huecos entre corchetes.', 'ok');
   });
