@@ -1155,7 +1155,7 @@ body.gas-lento #gas-pill{display:flex}
         </div>
         <div>
           <div class="card">
-            <div class="card-title">Narrativas detectadas</div>
+            <div class="card-title">Narrativas detectadas <button class="btn btn-gh btn-sm" style="margin-left:10px" onclick="msgCatalogoAbrir()">📨 Mensajes preaprobados</button></div>
             <div id="lista-nar">
               <div class="empty"><div class="ei">👁</div><div class="em">Cargando narrativas...</div></div>
             </div>
@@ -4482,6 +4482,9 @@ function renderNarrativas(nars) {
     const publicado = estado === 'Desmentido publicado';
     const generado  = estado === 'Desmentido generado';
     const uid       = `nar-body-${idx}`;
+    const senal     = String(n.Senal_Dano) === 'Sí';   // C1
+    const respD     = n.Respuesta_Recomendada || null;   // C1
+    const critica   = senal ? !!(respD && respD.difusion_alta) || ncrs >= 4 : ncrs >= 4;   // C1
 
     // Detectar si el input proviene de J2 Inteligencia
     const esDeJ2 = !!(n.Cal_Fuente || (n.Fuente_Origen || '').toUpperCase().includes('J2'));
@@ -4495,7 +4498,7 @@ function renderNarrativas(nars) {
       : bNcrs(ncrs);
 
     // Clase de alerta (solo aplica si se ha hecho análisis NCRS)
-    const cls = !esDeJ2 ? (ncrs >= 4 ? 'rojo' : ncrs >= 3 ? 'naranja' : '') : 'naranja';
+    const cls = !esDeJ2 ? (critica ? 'rojo' : (ncrs >= 3 || senal) ? 'naranja' : '') : 'naranja';   // C1
 
     // Badge de estado
     const estBadge = publicado
@@ -4504,7 +4507,7 @@ function renderNarrativas(nars) {
         ? `<span class="bx bx-a">Desmentido generado — pendiente de publicar</span>`
         : esDeJ2
           ? `<span class="bx bx-a">⚠ Input J2 — pendiente análisis NCRS</span>`
-          : ncrs >= 4
+          : critica
             ? `<span class="bx bx-r">Requiere desmentido</span>`
             : `<span class="bx bx-m">Monitorización</span>`;
 
@@ -4524,6 +4527,7 @@ function renderNarrativas(nars) {
     return `<div class="alert-card ${publicado ? '' : cls}" style="margin-bottom:10px;${publicado ? 'opacity:.7' : ''}${esDeJ2 && !publicado ? ';border-left:3px solid var(--alert)' : ''}">
       <div class="fx ai g8 fw" style="margin-bottom:4px;cursor:pointer" onclick="document.getElementById('${uid}').style.display=document.getElementById('${uid}').style.display==='none'?'block':'none';this.querySelector('.nar-toggle').textContent=document.getElementById('${uid}').style.display==='none'?'▶':'▼'">
         ${encabezadoBadge}
+        ${senal ? `<span class="bx bx-r" title="Señal de daño: ${esc(respD && respD.caso_texto || '')}">⚠ Daño · caso ${esc(n.Caso_Dano)}${String(n.Dano_Inmediato) === 'Sí' ? ' · inmediato' : ''}</span>` : ''}
         ${npBadge(n.Tendencia)}
         <span class="bx bx-m">${esc(n.Plataforma)}</span>
         <span class="mono" style="font-size:13px">${esc(n.Timestamp)}</span>
@@ -4535,6 +4539,7 @@ function renderNarrativas(nars) {
         ${avisoJ2}
         <div style="font-size:15px;line-height:1.6;margin-bottom:6px">${esc(n.Descripcion)}</div>
         <div style="font-size:14px;color:var(--mid);font-weight:600;margin-bottom:8px">${esc(n.Tactica)}</div>
+        ${senal && respD ? danoCajaRespuesta(n, respD) : ''}
         ${n.Fuente_Origen ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Fuente: ${esc(n.Fuente_Origen)}</div>` : ''}
         <div class="fx g8 fw">
           ${!publicado ? `<button class="btn btn-r btn-sm" onclick="generarDesmentido('${n.ID_Narrativa}')">
@@ -4545,7 +4550,8 @@ function renderNarrativas(nars) {
             ✓ Marcar desmentido como publicado
           </button>` : ''}
           ${!publicado && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="npAbrir('${n.ID_Narrativa}')">📈 Medir difusión</button>` : ''}
-          ${ncrs >= 4 && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="srDesdeNarrativa('${n.ID_Narrativa}')">📄 SITREP para autoridades</button>` : ''}
+          ${!esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="danoAbrir('${n.ID_Narrativa}')">${senal ? '⚠ Cambiar o retirar señal de daño' : '⚠ Marcar señal de daño'}</button>` : ''}
+          ${(ncrs >= 4 || (respD && respD.sitrep_habilitado)) && !esDeJ2 ? `<button class="btn btn-gh btn-sm" onclick="srDesdeNarrativa('${n.ID_Narrativa}')">📄 SITREP para autoridades</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -4655,7 +4661,7 @@ function generarDesmentido(idNarrativa) {
       aiDone();
       const d = res.drafts || {};
       const titulo = res.titulo || '';
-      APP._desm = { id: idNarrativa, drafts: d, titulo };
+      APP._desm = { id: idNarrativa, drafts: d, titulo, canal: 'x', mensaje: res.mensaje_propuesto || '' };   // C2 C3
       const avisos = (res.advertencias || []).map(a => `<div class="warn-box" style="margin-bottom:8px">${esc(a)}</div>`).join('');
       abrirModal('Borradores de desmentido', `
         ${avisos}
@@ -4668,9 +4674,10 @@ function generarDesmentido(idNarrativa) {
           <button class="cht" onclick="cambiarDesmentido('whatsapp',this)">💬 WhatsApp</button>
           <button class="cht" onclick="cambiarDesmentido('facebook',this)">📘 Facebook</button>
         </div>
-        <div id="desm-txt" class="draft-box">${esc(d.x?.contenido||'Sin contenido')}</div>
+        ${msgBloqueDesmentido(res.mensaje_propuesto || '')}
+        <textarea id="desm-txt" class="draft-box" style="width:100%;min-height:150px" oninput="desmEditar(this.value)">${esc(d.x?.contenido||'Sin contenido')}</textarea>
         <div class="fx g8" style="margin-top:10px">
-          <button class="btn btn-gh btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('desm-txt').textContent)">Copiar</button>
+          <button class="btn btn-gh btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('desm-txt').value)">Copiar</button>
           <button class="btn btn-p btn-sm" onclick="enviarDesmentidoAComunicacion()">→ Enviar a Comunicación</button>
         </div>
         <div id="desm-env-ok" style="display:none;margin-top:8px;font-size:14px;color:var(--green)">✓ Borradores enviados a Comunicación — aparecerán en el historial de publicaciones.</div>
@@ -4683,7 +4690,8 @@ function cambiarDesmentido(canal, btn) {
   document.querySelectorAll('.cht').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   const el = document.getElementById('desm-txt');
-  if (el) el.textContent = APP._desm?.drafts?.[canal]?.contenido || 'Sin borrador';
+  if (APP._desm) APP._desm.canal = canal;   // C3
+  if (el) el.value = APP._desm?.drafts?.[canal]?.contenido || 'Sin borrador';
 }
 
 function enviarDesmentidoAComunicacion() {
@@ -4701,14 +4709,110 @@ function enviarDesmentidoAComunicacion() {
     draft_telegram: drafts.telegram?.contenido || '',
     draft_whatsapp: drafts.whatsapp?.contenido || '',
     draft_facebook: drafts.facebook?.contenido || '',
+    mensaje_cod:  (document.getElementById('desm-msg') || {}).value || '',   // C3
     operador:     APP.operador
-  }, () => {
-    if (btn) { btn.style.display = 'block'; }
+  }, (r) => {
+    if (btn) { btn.style.display = 'block'; if (r && r.mensaje_clase) btn.textContent = '✓ Enviado a Comunicación como mensaje ' + r.mensaje_clase + (r.mensaje_clase === 'preaprobado' ? ': el J3 solo comprueba los datos.' : ': sigue el circuito normal de autorización.'); }
     toast('Borradores enviados a Comunicación', 'ok');
     // Recargar actualizaciones para que aparezcan en historial
     if (APP.incActivo) cargarActualizaciones();
-  }, () => { toast('No se pudieron enviar los borradores', 'err'); });
+  }, (e) => { if (e && e.bloquea) toast('Quedan huecos sin rellenar: ' + (e.huecos || []).join(', '), 'err'); else toast('No se pudieron enviar los borradores', 'err'); });
 }
+
+// ═══ C1 · SEÑAL DE DAÑO ═══════════════════════════════════════
+const DANO_CASOS_TXT = { 1: 'Instrucción de autoprotección falsa', 2: 'Suplantación de servicios de emergencia o autoridades', 3: 'Llamamiento que satura líneas o desvía recursos', 4: 'Estafa que aprovecha la emergencia', 5: 'Señalamiento de un colectivo como culpable' };
+
+function danoCajaRespuesta(n, r) {
+  const av = (r.avisos || []).map(a => `<div style="margin-top:4px">🚨 ${esc(a)}</div>`).join('');
+  return `<div style="margin-bottom:10px;padding:8px 12px;background:rgba(220,38,38,.07);border-left:3px solid var(--red);border-radius:4px;font-size:14px;color:var(--text)">
+    <strong>⚠ Señal de daño · caso ${esc(r.caso)}: ${esc(r.caso_texto)}</strong><br>
+    Difusión: <strong>${esc(r.difusion)}</strong><br>
+    <strong>${esc(r.titulo)}.</strong> ${esc(r.texto)}${av}
+    <div style="margin-top:4px;font-size:12px;color:var(--muted)">Marcada por ${esc(n.Dano_Operador || '')} el ${esc(n.Dano_Fecha || '')}. Motivo: ${esc(n.Dano_Motivo || '')}</div>
+  </div>`;
+}
+
+function danoAbrir(id) {
+  const n = _narPorId(id); if (!n) return;
+  const marcada = String(n.Senal_Dano) === 'Sí';
+  abrirModal(marcada ? 'Señal de daño' : 'Marcar señal de daño', `
+    <p style="font-size:14px;color:var(--mid)">La señal de daño no cambia el NCRS: cambia el tipo de respuesta según la difusión. Queda registrada en el incidente con tu nombre, la hora y el motivo.</p>
+    <div class="fgr">
+      <div class="fg full"><label>¿Tiene señal de daño?</label>
+        <select id="dn-senal" onchange="danoCambio()"><option value="no"${marcada ? '' : ' selected'}>No</option><option value="si"${marcada ? ' selected' : ''}>Sí</option></select></div>
+      <div class="fg full" id="dn-caso-w"><label>Caso de daño</label>
+        <select id="dn-caso" onchange="danoCambio()">${[1,2,3,4,5].map(k => `<option value="${k}"${Number(n.Caso_Dano) === k ? ' selected' : ''}>${k} · ${DANO_CASOS_TXT[k]}</option>`).join('')}</select></div>
+      <div class="fg full" id="dn-inm-w"><label><input type="checkbox" id="dn-inm"${String(n.Dano_Inmediato) === 'Sí' ? ' checked' : ''}> Daño inmediato (solo caso 1: añade la respuesta de NCRS 5 y habilita el SITREP)</label></div>
+      <div class="fg full"><label>Motivo *</label><textarea id="dn-mot" rows="2" placeholder="Por qué se marca, se cambia o se retira"></textarea></div>
+    </div>`, 'Guardar', 'btn-r', () => {
+    const senal = document.getElementById('dn-senal').value === 'si';
+    const motivo = document.getElementById('dn-mot').value.trim();
+    if (motivo.length < 5) { toast('Indica el motivo', 'err'); return; }
+    gas('marcarSenalDano', { id_narrativa: id, senal, caso: Number(document.getElementById('dn-caso').value), dano_inmediato: senal && document.getElementById('dn-inm').checked && document.getElementById('dn-caso').value === '1', motivo }, () => {
+      cerrarModales(); toast(senal ? 'Señal de daño guardada' : 'Señal de daño retirada', 'ok');
+      cargarNarrativas(); cargarDashboard();
+    });
+  });
+  danoCambio();
+}
+function danoCambio() {
+  const si = document.getElementById('dn-senal').value === 'si';
+  document.getElementById('dn-caso-w').style.display = si ? '' : 'none';
+  document.getElementById('dn-inm-w').style.display = si && document.getElementById('dn-caso').value === '1' ? '' : 'none';
+}
+
+// ═══ C3 · MENSAJES PREAPROBADOS ═══════════════════════════════
+function msgBloqueDesmentido(propuesto) {
+  const cods = ['A.1', 'A.2', 'A.3', 'A.4', 'A.5', 'A.6'];
+  return `<div style="margin-bottom:10px;padding:8px 12px;background:var(--bg2,#f5f5f5);border-radius:4px;font-size:14px">
+    <label style="font-weight:600">Mensaje preaprobado</label>
+    <div class="fx g8 ai" style="margin-top:4px">
+      <select id="desm-msg" onchange="APP._desm.mensaje=this.value"><option value="">Ninguno (mensaje ordinario)</option>${cods.map(c => `<option value="${c}"${c === propuesto ? ' selected' : ''}>${c}</option>`).join('')}</select>
+      <button class="btn btn-gh btn-sm" onclick="msgCargarEnBorrador()">Cargar texto del catálogo</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:4px">${propuesto ? 'ARGOS propone ' + esc(propuesto) + ' según el caso de daño. ' : ''}Rellena los huecos entre corchetes: no se puede enviar a autorización con ninguno sin rellenar. Si solo cambias los huecos, el J3 solo comprueba los datos.</div>
+  </div>`;
+}
+function desmEditar(v) { if (APP._desm) { const c = APP._desm.canal || 'x'; APP._desm.drafts[c] = Object.assign({}, APP._desm.drafts[c], { contenido: v }); } }
+function msgCargarEnBorrador() {
+  const cod = (document.getElementById('desm-msg') || {}).value;
+  if (!cod) { toast('Elige un mensaje del catálogo', 'err'); return; }
+  gas('getMensajesPreaprobados', null, r => {
+    const v = (red) => (r.data || []).filter(m => m.Codigo === cod && m.Red === red && m.Estado === 'Vigente')[0];
+    const x = v('X'), w = v('WhatsApp');
+    if (!x || !w) { toast('El mensaje ' + cod + ' no tiene versión vigente', 'err'); return; }
+    const d = APP._desm.drafts;
+    ['x', 'bluesky', 'threads'].forEach(k => { d[k] = Object.assign({}, d[k], { contenido: x.Texto }); });
+    d.whatsapp = Object.assign({}, d.whatsapp, { contenido: w.Texto });
+    d.telegram = Object.assign({}, d.telegram, { contenido: w.Texto });
+    d.facebook = Object.assign({}, d.facebook, { contenido: w.Texto });
+    document.getElementById('desm-txt').value = d[APP._desm.canal || 'x'].contenido;
+    toast('Texto cargado. Rellena los huecos entre corchetes.', 'ok');
+  });
+}
+
+function msgCatalogoAbrir() {
+  gas('getMensajesPreaprobados', null, r => {
+    APP._msgCat = r.data || [];
+    const puedeAprobar = APP.rol === 'Responsable' || APP.rol === 'Administrador';
+    const filas = APP._msgCat.map(m => `<tr><td>${esc(m.Codigo)}</td><td>${esc(m.Red)}</td><td>v${esc(m.Version)}</td><td>${esc(m.Estado)}</td>
+      <td style="max-width:260px;white-space:pre-wrap;font-size:12px">${esc(tc(m.Texto, 140))}</td>
+      <td>${m.Estado === 'Vigente' ? `<button class="btn btn-gh btn-sm" onclick="msgEditar('${m.ID_Mensaje}')">Proponer cambio</button>` : ''}${m.Estado === 'Pendiente' && puedeAprobar ? `<button class="btn btn-g btn-sm" onclick="msgAprobar('${m.ID_Mensaje}')">Aprobar</button>` : ''}</td></tr>`).join('');
+    abrirModal('Mensajes preaprobados', `<p style="font-size:13px;color:var(--muted)">Anexo A de la IT-DIS. Un cambio crea una versión nueva pendiente: solo pasa a vigente cuando la aprueba el J3, y la anterior se conserva.</p>
+      <div style="max-height:60vh;overflow:auto"><table class="tbl" style="width:100%"><thead><tr><th>Código</th><th>Red</th><th>Versión</th><th>Estado</th><th>Texto</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`, 'Cerrar', 'btn-gh', cerrarModales);
+  });
+}
+function msgEditar(id) {
+  const m = (APP._msgCat || []).find(x => x.ID_Mensaje === id); if (!m) return;
+  abrirModal('Proponer cambio en ' + m.Codigo + ' (' + m.Red + ')', `<div class="fgr">
+    <div class="fg full"><label>Texto (huecos entre corchetes)</label><textarea id="mg-txt" rows="8">${esc(m.Texto)}</textarea></div>
+    <div class="fg full"><label>Motivo del cambio *</label><input id="mg-mot" type="text"></div></div>`, 'Guardar versión pendiente', 'btn-p', () => {
+    gas('guardarMensajePreaprobado', { codigo: m.Codigo, red: m.Red, titulo: m.Titulo, caso_dano: m.Caso_Dano, texto: document.getElementById('mg-txt').value, motivo: document.getElementById('mg-mot').value }, () => {
+      toast('Versión pendiente de aprobación del J3', 'ok'); msgCatalogoAbrir();
+    });
+  });
+}
+function msgAprobar(id) { gas('aprobarMensajePreaprobado', { id }, () => { toast('Versión aprobada', 'ok'); msgCatalogoAbrir(); }); }
 
 // ═══ HIPÓTESIS ════════════════════════════════════════════════
 function cargarHipotesis() {
@@ -9119,7 +9223,7 @@ function mpiLeer(inp) {
     try {
       const txt = String(rd.result || '');
       if (txt.slice(0, 2) === 'PK') throw new Error('Es un archivo comprimido (.kmz). Expórtalo como KML o descomprímelo.');
-      const t = txt.replace(/^﻿/, '').trim();
+      const t = txt.replace(/^/, '').trim();
       let it = t.charAt(0) === '<' ? _mpiParseKML(t) : _mpiParseGeoJSON(t);
       if (!it.length) throw new Error('No se ha encontrado ningún punto, línea ni polígono.');
       MPI.archivo = f.name;
