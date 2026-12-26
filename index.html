@@ -251,6 +251,9 @@ body.gas-lento #gas-pill{display:flex}
 .draft-empty{color:var(--muted);font-style:italic}
 
 /* ── NCRS METER ── */
+.dano-panel{background:var(--bg);border:2px solid var(--red);border-radius:var(--rl);padding:12px 16px;margin-bottom:12px}
+.dano-panel .dp-t{font-size:12px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.bx-dano{font-size:14px;font-weight:800;padding:4px 10px;border:2px solid var(--red);background:rgba(220,38,38,.12);color:var(--red);border-radius:6px}
 .ncrs-display{background:var(--bg);border:2px solid var(--border);border-radius:var(--rl);padding:14px 18px;text-align:center}
 .ncrs-num{font-family:var(--sans);font-size:42px;font-weight:800;line-height:1}
 .ncrs-tactica{font-size:14.5px;font-weight:600;margin-top:6px}
@@ -1142,6 +1145,15 @@ body.gas-lento #gas-pill{display:flex}
                     </div>
                   </div>
 
+                </div>
+              </div>
+              <div class="dano-panel" id="nr-dano">
+                <div class="dp-t">⚠ Señal de daño <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(se valora aparte: no entra en la suma del NCRS)</span></div>
+                <select id="nr-dn-senal" onchange="nrDanoCambio()"><option value="no">No</option><option value="si">Sí: puede causar daño directo a la población</option></select>
+                <div id="nr-dn-det" style="display:none;margin-top:8px">
+                  <select id="nr-dn-caso" onchange="nrDanoCambio()" style="width:100%"></select>
+                  <label id="nr-dn-inm-w" style="display:block;margin-top:6px;font-size:14px"><input type="checkbox" id="nr-dn-inm"> Daño inmediato (añade la respuesta de NCRS 5 y habilita el SITREP)</label>
+                  <input id="nr-dn-mot" type="text" placeholder="Motivo de la marca (obligatorio)" style="width:100%;margin-top:6px">
                 </div>
               </div>
               <div class="ncrs-display">
@@ -4451,6 +4463,7 @@ function guardarNota() {
 
 // ═══ NARRATIVAS ══════════════════════════════════════════════
 function cargarNarrativas() {
+  try { nrDanoCambio(); } catch (_) {}   // C1
   if (!APP.incActivo) { mostrarPanel('nar', false); return; }
   mostrarPanel('nar', true);
   gas('getNarrativas', APP.incActivo.id, res => {
@@ -4527,7 +4540,7 @@ function renderNarrativas(nars) {
     return `<div class="alert-card ${publicado ? '' : cls}" style="margin-bottom:10px;${publicado ? 'opacity:.7' : ''}${esDeJ2 && !publicado ? ';border-left:3px solid var(--alert)' : ''}">
       <div class="fx ai g8 fw" style="margin-bottom:4px;cursor:pointer" onclick="document.getElementById('${uid}').style.display=document.getElementById('${uid}').style.display==='none'?'block':'none';this.querySelector('.nar-toggle').textContent=document.getElementById('${uid}').style.display==='none'?'▶':'▼'">
         ${encabezadoBadge}
-        ${senal ? `<span class="bx bx-r" title="Señal de daño: ${esc(respD && respD.caso_texto || '')}">⚠ Daño · caso ${esc(n.Caso_Dano)}${String(n.Dano_Inmediato) === 'Sí' ? ' · inmediato' : ''}</span>` : ''}
+        ${senal ? `<span class="bx bx-dano" title="Señal de daño: ${esc(respD && respD.caso_texto || '')}">⚠ DAÑO · caso ${esc(n.Caso_Dano)}${String(n.Dano_Inmediato) === 'Sí' ? ' · inmediato' : ''}</span>` : ''}
         ${npBadge(n.Tendencia)}
         <span class="bx bx-m">${esc(n.Plataforma)}</span>
         <span class="mono" style="font-size:13px">${esc(n.Timestamp)}</span>
@@ -4535,11 +4548,11 @@ function renderNarrativas(nars) {
         <span style="margin-left:auto;flex-shrink:0">${estBadge}</span>
         <span class="nar-toggle" style="margin-left:8px;font-size:13px;color:var(--muted);flex-shrink:0">▶</span>
       </div>
+      ${senal && respD ? danoCajaRespuesta(n, respD) : ''}
       <div id="${uid}" style="display:none;padding-top:8px;border-top:1px solid var(--border);margin-top:6px">
         ${avisoJ2}
         <div style="font-size:15px;line-height:1.6;margin-bottom:6px">${esc(n.Descripcion)}</div>
         <div style="font-size:14px;color:var(--mid);font-weight:600;margin-bottom:8px">${esc(n.Tactica)}</div>
-        ${senal && respD ? danoCajaRespuesta(n, respD) : ''}
         ${n.Fuente_Origen ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Fuente: ${esc(n.Fuente_Origen)}</div>` : ''}
         <div class="fx g8 fw">
           ${!publicado ? `<button class="btn btn-r btn-sm" onclick="generarDesmentido('${n.ID_Narrativa}')">
@@ -4557,19 +4570,20 @@ function renderNarrativas(nars) {
     </div>`;
   };
 
-  const cuentas = { todas: orden.length, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, sin: 0 };
-  orden.forEach(n => { cuentas[_grupoNar(n)]++; });
+  const cuentas = { todas: orden.length, dano: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, sin: 0 };
+  orden.forEach(n => { cuentas[_grupoNar(n)]++; if (String(n.Senal_Dano) === 'Sí') cuentas.dano++; });   // C1
   let filtro = APP._narFiltro || 'todas';
   if (filtro !== 'todas' && !cuentas[filtro]) filtro = 'todas';
   const chip = (k, txt, cls) => `<button class="j2-chip ${cls}${filtro===String(k)?' sel':''}" onclick="filtrarNar('${k}')">${txt} <strong>${cuentas[k]}</strong></button>`;
   const resumen = `<div class="j2-resumen">
-    ${chip('todas','📋 Todas','')}${chip(5,'NCRS 5 · urgente','j2-fal')}${chip(4,'NCRS 4 · desmentir','j2-fal')}
+    ${chip('todas','📋 Todas','')}${chip('dano','⚠ Con señal de daño','j2-fal')}${chip(5,'NCRS 5 · urgente','j2-fal')}${chip(4,'NCRS 4 · desmentir','j2-fal')}
     ${chip(3,'NCRS 3 · alerta','j2-pen')}${chip(2,'NCRS 2','j2-ver')}${chip(1,'NCRS 1','j2-ver')}
     ${chip('sin','Sin NCRS (de J2)','j2-imp')}</div>`;
   const grupos = [[5,'NCRS 5 — Desmentido urgente y contactar autoridades'],[4,'NCRS 4 — Publicar desmentido'],
     [3,'NCRS 3 — Monitorizar y alerta interna'],[2,'NCRS 2 — Solo monitorizar'],[1,'NCRS 1 — Solo monitorizar'],
     ['sin','Sin NCRS — pendientes de analizar']];
-  const cuerpo = grupos.map(([k, tit]) => {
+  const grupoDano = filtro === 'dano' ? `<div class="j2-grupo-tit">⚠ Con señal de daño <span>${cuentas.dano}</span></div>` + orden.filter(n => String(n.Senal_Dano) === 'Sí').map(n => _tarjeta(n, orden.indexOf(n))).join('') : '';   // C1
+  const cuerpo = filtro === 'dano' ? grupoDano : grupos.map(([k, tit]) => {
     if (filtro !== 'todas' && filtro !== String(k)) return '';
     const lista = orden.filter(n => String(_grupoNar(n)) === String(k));
     if (!lista.length) return '';
@@ -4621,6 +4635,10 @@ function guardarNarrativa() {
   if (!APP.incActivo) return;
   const desc = document.getElementById('nr-desc').value.trim();
   if (!desc) { toast('La descripción es obligatoria', 'err'); return; }
+  const dnSi = document.getElementById('nr-dn-senal').value === 'si';   // C1
+  const dnMot = document.getElementById('nr-dn-mot').value.trim();
+  if (dnSi && dnMot.length < 5) { toast('Indica el motivo de la señal de daño', 'err'); return; }
+  const dnCaso = Number(document.getElementById('nr-dn-caso').value), dnInm = dnSi && dnCaso === 1 && document.getElementById('nr-dn-inm').checked;
   gas('crearNarrativa', {
     id_incidente:  APP.incActivo.id,
     operador:      APP.operador,
@@ -4634,6 +4652,8 @@ function guardarNarrativa() {
     malicia:       NCRS_VALS.mal
   }, res => {
     toast(`Narrativa registrada. NCRS: ${res.ncrs} · ${res.tactica?.texto||''}`, 'ok');
+    if (dnSi && res.id) gas('marcarSenalDano', { id_narrativa: res.id, senal: true, caso: dnCaso, dano_inmediato: dnInm, motivo: dnMot }, () => { cargarNarrativas(); cargarDashboard(); });   // C1 — misma operación que el botón de la tarjeta; el NCRS no se toca
+    document.getElementById('nr-dn-senal').value = 'no'; document.getElementById('nr-dn-mot').value = ''; document.getElementById('nr-dn-inm').checked = false; nrDanoCambio();
     document.getElementById('nr-desc').value = '';
     document.getElementById('nr-url').value = '';
     document.getElementById('nr-fuente').value = '';
@@ -4712,11 +4732,17 @@ function enviarDesmentidoAComunicacion() {
     mensaje_cod:  (document.getElementById('desm-msg') || {}).value || '',   // C3
     operador:     APP.operador
   }, (r) => {
+    const eb = document.getElementById('desm-err'); if (eb) eb.remove();
     if (btn) { btn.style.display = 'block'; if (r && r.mensaje_clase) btn.textContent = '✓ Enviado a Comunicación como mensaje ' + r.mensaje_clase + (r.mensaje_clase === 'preaprobado' ? ': el J3 solo comprueba los datos.' : ': sigue el circuito normal de autorización.'); }
     toast('Borradores enviados a Comunicación', 'ok');
     // Recargar actualizaciones para que aparezcan en historial
     if (APP.incActivo) cargarActualizaciones();
-  }, (e) => { if (e && e.bloquea) toast('Quedan huecos sin rellenar: ' + (e.huecos || []).join(', '), 'err'); else toast('No se pudieron enviar los borradores', 'err'); });
+  }, (e) => {   // C3 — el aviso va dentro de la ventana, porque el fondo del modal tapa los avisos emergentes
+    const msg = (e && e.bloquea) ? 'No se envía: quedan huecos sin rellenar (' + (e.huecos || []).join(', ') + '). Rellénalos en el texto y vuelve a enviar.' : ((e && e.error) || 'No se pudieron enviar los borradores');
+    let box = document.getElementById('desm-err');
+    if (!box) { box = document.createElement('div'); box.id = 'desm-err'; box.className = 'warn-box'; box.style.marginTop = '8px'; const ref = document.getElementById('desm-env-ok'); if (ref && ref.parentNode) ref.parentNode.insertBefore(box, ref); }
+    box.textContent = msg;
+  });
 }
 
 // ═══ C1 · SEÑAL DE DAÑO ═══════════════════════════════════════
@@ -4730,6 +4756,15 @@ function danoCajaRespuesta(n, r) {
     <strong>${esc(r.titulo)}.</strong> ${esc(r.texto)}${av}
     <div style="margin-top:4px;font-size:12px;color:var(--muted)">Marcada por ${esc(n.Dano_Operador || '')} el ${esc(n.Dano_Fecha || '')}. Motivo: ${esc(n.Dano_Motivo || '')}</div>
   </div>`;
+}
+
+function nrDanoCambio() {
+  const sel = document.getElementById('nr-dn-caso');
+  if (sel && !sel.options.length) sel.innerHTML = [1,2,3,4,5].map(k => `<option value="${k}">${k} · ${DANO_CASOS_TXT[k]}</option>`).join('');
+  const si = document.getElementById('nr-dn-senal').value === 'si';
+  document.getElementById('nr-dn-det').style.display = si ? '' : 'none';
+  document.getElementById('nr-dn-inm-w').style.display = si && sel.value === '1' ? 'block' : 'none';
+  document.getElementById('nr-dano').style.borderColor = si ? 'var(--red)' : 'var(--border)';
 }
 
 function danoAbrir(id) {
