@@ -4805,16 +4805,23 @@ function msgBloqueDesmentido(propuesto) {
       <select id="desm-msg" onchange="APP._desm.mensaje=this.value"><option value="">Ninguno (mensaje ordinario)</option>${cods.map(c => `<option value="${c}"${c === propuesto ? ' selected' : ''}>${c}</option>`).join('')}</select>
       <button class="btn btn-gh btn-sm" onclick="msgCargarEnBorrador()">Cargar texto del catálogo</button>
     </div>
+    <div id="desm-datos"></div>
     <div style="font-size:12px;color:var(--muted);margin-top:4px">${propuesto ? 'ARGOS propone ' + esc(propuesto) + ' según el caso de daño. ' : ''}Rellena los huecos entre corchetes: no se puede enviar a autorización con ninguno sin rellenar. Si solo cambias los huecos, el J3 solo comprueba los datos.</div>
   </div>`;
 }
 function desmEditar(v) {
   if (!APP._desm) return;
-  const c = APP._desm.canal || 'x';
-  // Con un mensaje del catálogo cargado, X, Bluesky y Threads llevan el mismo texto, y WhatsApp, Telegram y Facebook también
-  const grupo = !APP._desm.catalogo ? [c] : (['x', 'bluesky', 'threads'].indexOf(c) !== -1 ? ['x', 'bluesky', 'threads'] : ['whatsapp', 'telegram', 'facebook']);
-  grupo.forEach(k => { APP._desm.drafts[k] = Object.assign({}, APP._desm.drafts[k], { contenido: v }); });
+  const c = APP._desm.canal || 'x', D = APP._desm.drafts;
+  const set = (k, t) => { D[k] = Object.assign({}, D[k], { contenido: t }); };
+  if (!APP._desm.catalogo) { set(c, v); return; }
+  // Con un mensaje del catálogo, cada texto se reparte a sus canales con el formato que admite cada red
+  if (['x', 'bluesky', 'threads'].indexOf(c) !== -1) { ['x', 'bluesky', 'threads'].forEach(k => set(k, v)); }
+  else { set('whatsapp', v); set('telegram', _fmtTelegram(v)); set('facebook', _fmtFacebook(v)); }
 }
+// WhatsApp usa *negrita*; Telegram, **negrita**; Facebook, sin marcas
+function _fmtTelegram(t) { return String(t).replace(/\*([^*\n]+)\*/g, '**$1**'); }
+function _fmtFacebook(t) { return String(t).replace(/\*/g, ''); }
+
 function msgCargarEnBorrador() {
   const cod = (document.getElementById('desm-msg') || {}).value;
   if (!cod) { toast('Elige un mensaje del catálogo', 'err'); return; }
@@ -4822,15 +4829,30 @@ function msgCargarEnBorrador() {
     const v = (red) => (r.data || []).filter(m => m.Codigo === cod && m.Red === red && m.Estado === 'Vigente')[0];
     const x = v('X'), w = v('WhatsApp');
     if (!x || !w) { toast('El mensaje ' + cod + ' no tiene versión vigente', 'err'); return; }
-    const d = APP._desm.drafts;
-    ['x', 'bluesky', 'threads'].forEach(k => { d[k] = Object.assign({}, d[k], { contenido: x.Texto }); });
-    d.whatsapp = Object.assign({}, d.whatsapp, { contenido: w.Texto });
-    d.telegram = Object.assign({}, d.telegram, { contenido: w.Texto });
-    d.facebook = Object.assign({}, d.facebook, { contenido: w.Texto });
     APP._desm.catalogo = true;
-    document.getElementById('desm-txt').value = d[APP._desm.canal || 'x'].contenido;
-    toast('Texto cargado. Rellena los huecos entre corchetes.', 'ok');
+    APP._desm.plant = { x: x.Texto, w: w.Texto };
+    // Una sola lista con los datos que faltan, sin repetirlos aunque estén en varios canales
+    const vistos = {}, campos = [];
+    (x.Texto + '\n' + w.Texto).replace(/\[([^\]\n]*)\]/g, (m, inner) => { const k = inner.trim().toLowerCase(); if (!vistos[k]) { vistos[k] = 1; campos.push({ k, et: inner.trim() }); } return m; });
+    const box = document.getElementById('desm-datos');
+    if (box) box.innerHTML = campos.length ? `<div style="font-weight:600;margin:8px 0 4px">Datos que faltan <span style="font-weight:400;color:var(--muted)">(se ponen solos en los seis canales)</span></div>` +
+      campos.map(c => `<div class="fx g8 ai" style="margin-bottom:4px"><label style="min-width:170px;font-size:13px">${esc(c.et)}</label><input type="text" data-k="${esc(c.k)}" oninput="desmAplicarDatos()" style="flex:1"></div>`).join('') : '';
+    desmAplicarDatos();
+    toast('Texto cargado. Rellena los datos que faltan.', 'ok');
   });
+}
+
+function desmAplicarDatos() {
+  const ds = APP._desm; if (!ds || !ds.plant) return;
+  const vals = {};
+  document.querySelectorAll('#desm-datos input').forEach(i => { vals[i.dataset.k] = i.value.trim(); });
+  // Un hueco dentro de un hashtag se escribe sin espacios ni signos
+  const fill = t => t.replace(/(#?)\[([^\]\n]*)\]/g, (m, h, inner) => { const val = vals[inner.trim().toLowerCase()]; if (!val) return m; return h ? '#' + val.replace(/[^\p{L}\p{N}]/gu, '') : val; });
+  const tx = fill(ds.plant.x), tw = fill(ds.plant.w), D = ds.drafts;
+  const set = (k, t) => { D[k] = Object.assign({}, D[k], { contenido: t }); };
+  ['x', 'bluesky', 'threads'].forEach(k => set(k, tx));
+  set('whatsapp', tw); set('telegram', _fmtTelegram(tw)); set('facebook', _fmtFacebook(tw));
+  const el = document.getElementById('desm-txt'); if (el) el.value = D[ds.canal || 'x'].contenido;
 }
 
 function msgCatalogoAbrir() {
